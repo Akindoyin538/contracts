@@ -15,11 +15,11 @@
 //!   (plus a safety margin), so a valid lease never archives before
 //!   `expires_at`.
 use super::*;
-use soroban_sdk::testutils::storage::Persistent as _;
 use proptest::prelude::*;
+use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, Env, String, Symbol, TryIntoVal,
+    Address, Env, String, Symbol,
 };
 
 /// Ledgers entries stay live for in these tests, so advancing time never
@@ -54,10 +54,14 @@ fn set_ledger(env: &Env, seq: u32) {
 /// Collects the names of the contract events emitted by the most recent
 /// invocation, in emission order.
 fn emitted_event_names(env: &Env) -> std::vec::Vec<Symbol> {
-    env.events().all().events().iter()
+    env.events()
+        .all()
+        .events()
+        .iter()
         .filter_map(|event| std::str::from_utf8(event_name(event)).ok())
         .filter(|name| !name.is_empty())
-        .map(|name| Symbol::new(env, name)).collect()
+        .map(|name| Symbol::new(env, name))
+        .collect()
 }
 
 proptest! {
@@ -110,7 +114,7 @@ proptest! {
         let (env, client, rid, buyer) = setup(now);
         let lease = client.grant_lease(&rid, &buyer, &duration);
         let remaining = lease.expires_at.saturating_sub(now);
-        let ttl = env.storage().persistent().get_ttl(&DataKey::Lease(rid.clone(), buyer.clone()));
+        let ttl = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&DataKey::Lease(rid.clone(), buyer.clone())));
         prop_assert!(ttl >= remaining, "ttl {} shorter than lease remaining {}", ttl, remaining);
     }
 

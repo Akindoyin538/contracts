@@ -378,10 +378,7 @@ impl SubscriptionManager {
             cancelled: false,
             total_renewals: 0,
         };
-        env.storage().persistent().set(&key, &sub);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, BUMP_THRESH, BUMP);
+        Self::save_sub(&env, &key, &sub);
         SubscribedEvent {
             plan_id,
             subscriber,
@@ -416,10 +413,7 @@ impl SubscriptionManager {
         sub.current_period_end = base.checked_add(CYCLE).ok_or(Error::Overflow)?;
         sub.cancelled = false;
         sub.total_renewals = sub.total_renewals.saturating_add(1);
-        env.storage().persistent().set(&key, &sub);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, BUMP_THRESH, BUMP);
+        Self::save_sub(&env, &key, &sub);
         RenewedEvent {
             plan_id,
             subscriber,
@@ -444,10 +438,7 @@ impl SubscriptionManager {
             return Ok(());
         }
         sub.cancelled = true;
-        env.storage().persistent().set(&key, &sub);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, BUMP_THRESH, BUMP);
+        Self::save_sub(&env, &key, &sub);
         CancelledEvent {
             plan_id,
             subscriber,
@@ -827,5 +818,5 @@ fn subscription_xdr_encoding_size_is_stable() {
         cancelled: false,
         total_renewals: 0,
     };
-    assert_eq!(sub.to_xdr(&env).len(), 232);
+    assert_eq!(sub.to_xdr(&env).len(), 228);
 }

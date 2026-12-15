@@ -13,10 +13,16 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          cargo fmt --all
-          echo FMT_START
-          find contracts -name '*.rs' -print0 | tar --null -T - -czf - | base64 -w 1024
-          echo FMT_END
+          curl --fail --silent --show-error --location 'https://github.com/stellar/stellar-cli/releases/download/v27.0.0/stellar-cli-27.0.0-x86_64-unknown-linux-gnu.tar.gz' -o "$RUNNER_TEMP/stellar.tar.gz"
+          echo "357bf712f6353c28cd33c794402a3c87231757a5b305e6ef1604365af4fdd556  $RUNNER_TEMP/stellar.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/stellar.tar.gz" -C "$RUNNER_TEMP" stellar
+          export PATH="$RUNNER_TEMP:$PATH"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          stellar --version
+          make -C contracts/access-lease fixture fixture-verify
+          echo WASM_START
+          base64 -w 1024 contracts/access-lease/fixtures/access_lease_upgrade_target.wasm
+          echo WASM_END
           cargo test --locked --workspace --no-fail-fast
       - if: always()
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

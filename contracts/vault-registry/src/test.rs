@@ -1548,7 +1548,6 @@ fn tag_normalisation_does_not_break_alphabet_check() {
 /// `docs/CONTRACTS.md`.
 #[test]
 fn xdr_resource_fixture_stable() {
-
     let env = Env::default();
     env.mock_all_auths();
     let contract_id = env.register(VaultRegistry, ());
@@ -1585,7 +1584,6 @@ fn xdr_resource_fixture_stable() {
 /// without truncation.
 #[test]
 fn xdr_resource_max_size_fixture() {
-
     let env = Env::default();
     env.mock_all_auths();
     let contract_id = env.register(VaultRegistry, ());

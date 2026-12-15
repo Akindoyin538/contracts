@@ -278,8 +278,7 @@ impl AccessLease {
         let deadline = env
             .ledger()
             .sequence()
-            .checked_add(ADMIN_PROPOSAL_TTL_LEDGERS)
-            .unwrap_or(u32::MAX);
+            .saturating_add(ADMIN_PROPOSAL_TTL_LEDGERS);
 
         env.storage().instance().set(
             &DataKey::PendingAdmin,
@@ -1487,7 +1486,7 @@ mod tests {
     /// Cancelling when there is no pending proposal returns `NoPendingProposal`.
     #[test]
     fn cancel_admin_proposal_no_pending_returns_error() {
-        let (env, client, _admin) = setup();
+        let (_env, client, _admin) = setup();
         assert_eq!(
             client.try_cancel_admin_proposal(),
             Err(Ok(Error::NoPendingProposal)),
@@ -1704,7 +1703,7 @@ mod tests {
     /// Proposing the current admin is rejected.
     #[test]
     fn propose_admin_to_current_admin_is_rejected() {
-        let (env, client, admin) = setup();
+        let (_env, client, admin) = setup();
         assert_eq!(
             client.try_propose_admin(&admin),
             Err(Ok(Error::AlreadyAdmin)),
@@ -1736,14 +1735,14 @@ mod tests {
         client.propose_admin(&b);
         // Replacing B with C is allowed because C ≠ B.
         client.propose_admin(&c);
-        assert_eq!(client.pending_admin(), Some(c.clone()));
-
+        // Check the emission before the next invocation replaces the event buffer.
         // Verify the proposeadmin event topics for the replacement.
         let all = env.events().all().filter_by_contract(&client.address);
         assert_eq!(
             super::event_name(all.events().last().unwrap()),
             b"proposeadmin"
         );
+        assert_eq!(client.pending_admin(), Some(c));
     }
 }
 #[cfg(test)]
