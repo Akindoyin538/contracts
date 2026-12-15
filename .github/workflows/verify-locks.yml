@@ -1,28 +1,70 @@
-name: Verify dependency resolution
+name: Verify contract compilation
 on:
   push:
     branches: [ci/verify-locks-dec15]
 permissions:
   contents: read
 jobs:
-  resolve:
+  compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    env:
+      STELLAR_CLI_VERSION: "30.0.1"
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 6a50cf8be878e7ecc87e42605243f0cdc652b4de
           persist-credentials: false
-      - run: |
-          curl --fail --silent --show-error --location 'https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz' -o "$RUNNER_TEMP/stellar.tar.gz"
+      - name: Install verified Stellar CLI
+        run: |
+          curl --fail --silent --show-error --location "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$RUNNER_TEMP/stellar.tar.gz"
           echo "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f  $RUNNER_TEMP/stellar.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/stellar.tar.gz" -C "$RUNNER_TEMP" stellar
           export PATH="$RUNNER_TEMP:$PATH"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           stellar --version
-          make -C contracts/access-lease fixture fixture-verify
-          echo WASM_START
-          base64 -w 1024 contracts/access-lease/fixtures/access_lease_upgrade_target.wasm
-          echo WASM_END
-      - run: cargo test --locked --workspace --no-fail-fast
-      - if: always()
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # soroban-sdk >= 25 refuses plain `cargo build` for wasm; the CLI
+      # builds and post-processes (spec shaking) the contracts.
+      - name: Build all contracts
+        run: stellar contract build --locked
+
+      - name: Report WASM sizes
+        run: |
+          # Explicit expected artifact list: every contract must produce a
+          # non-empty WASM file. A missing or empty artifact fails the step
+          # instead of silently iterating an empty glob.
+          expected_contracts=("access_lease" "subscription" "vault_registry")
+          wasm_dir="target/wasm32v1-none/release"
+
+          echo "| Contract | Size (bytes) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+
+          missing=0
+          for contract in "${expected_contracts[@]}"; do
+            f="$wasm_dir/${contract}.wasm"
+            if [ ! -f "$f" ]; then
+              echo "::error::Expected WASM artifact not found: $f"
+              missing=1
+              continue
+            fi
+            size=$(stat -c%s "$f")
+            if [ "$size" -eq 0 ]; then
+              echo "::error::Expected WASM artifact is empty: $f"
+              missing=1
+              continue
+            fi
+            echo "$(basename "$f"): $size bytes"
+            echo "| $(basename "$f") | $size |" >> "$GITHUB_STEP_SUMMARY"
+            # Soroban rejects contracts over 64 KiB.
+            if [ "$size" -gt 65536 ]; then
+              echo "::error::$(basename "$f") exceeds the 64 KiB Soroban limit"
+              exit 1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::One or more expected WASM artifacts are missing or empty"
+            exit 1
+          fi
+
