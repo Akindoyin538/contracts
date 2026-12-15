@@ -16,9 +16,10 @@
 //!   `expires_at`.
 use super::*;
 use proptest::prelude::*;
+use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, Env, String, Symbol, TryIntoVal,
+    Address, Env, String, Symbol,
 };
 
 /// Ledgers entries stay live for in these tests, so advancing time never
@@ -55,12 +56,11 @@ fn set_ledger(env: &Env, seq: u32) {
 fn emitted_event_names(env: &Env) -> std::vec::Vec<Symbol> {
     env.events()
         .all()
+        .events()
         .iter()
-        .filter_map(|(_, topics, _)| {
-            topics
-                .get(0)
-                .and_then(|t| t.try_into_val(env).ok())
-        })
+        .filter_map(|event| std::str::from_utf8(event_name(event)).ok())
+        .filter(|name| !name.is_empty())
+        .map(|name| Symbol::new(env, name))
         .collect()
 }
 
@@ -73,14 +73,14 @@ proptest! {
     fn grant_sets_expiry_or_rejects_overflow(now in 0..=MAX_START, duration in 1..=u32::MAX) {
         let (_env, client, rid, buyer) = setup(now);
         match now.checked_add(duration) {
-            Some(expected) if duration <= MAX_LEASE_DURATION => {
+            Some(expected) => {
                 let lease = client.grant_lease(&rid, &buyer, &duration);
                 prop_assert_eq!(lease.expires_at, expected);
                 prop_assert_eq!(lease.granted_at, now);
                 prop_assert_eq!(lease.duration_ledgers, duration);
                 prop_assert!(client.is_valid(&rid, &buyer));
             }
-            _ => {
+            None => {
                 prop_assert_eq!(
                     client.try_grant_lease(&rid, &buyer, &duration),
                     Err(Ok(Error::InvalidDuration))
@@ -114,7 +114,7 @@ proptest! {
         let (env, client, rid, buyer) = setup(now);
         let lease = client.grant_lease(&rid, &buyer, &duration);
         let remaining = lease.expires_at.saturating_sub(now);
-        let ttl = env.storage().persistent().get_ttl(&DataKey::Lease(rid.clone(), buyer.clone()));
+        let ttl = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&DataKey::Lease(rid.clone(), buyer.clone())));
         prop_assert!(ttl >= remaining, "ttl {} shorter than lease remaining {}", ttl, remaining);
     }
 
@@ -136,7 +136,7 @@ proptest! {
         set_ledger(&env, t);
 
         match lease.expires_at.max(t).checked_add(extra) {
-            Some(expected) if extra <= MAX_LEASE_DURATION => {
+            Some(expected) => {
                 let extended = client.extend_lease(&rid, &buyer, &extra);
                 prop_assert_eq!(extended.expires_at, expected);
                 prop_assert!(extended.expires_at > lease.expires_at);
@@ -148,7 +148,7 @@ proptest! {
                 // stays immutable across extensions.
                 prop_assert_eq!(extended.duration_ledgers, lease.duration_ledgers);
             }
-            _ => {
+            None => {
                 prop_assert_eq!(
                     client.try_extend_lease(&rid, &buyer, &extra),
                     Err(Ok(Error::InvalidDuration))

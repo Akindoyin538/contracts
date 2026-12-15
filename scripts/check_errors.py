@@ -16,8 +16,9 @@ VARIANT = re.compile(r"^\s*(\w+)\s*=\s*(\d+)\s*,", re.MULTILINE)
 ROW = re.compile(r"^\|\s*(\d+)\s*\|\s*`(\w+)`\s*\|", re.MULTILINE)
 
 MANIFEST = ROOT / "deployed" / "contract-ids.env"
-REQUIRED_IDS = ("VAULT_REGISTRY_ID", "ACCESS_LEASE_ID", "SUBSCRIPTION_ID")
-REQUIRED_FIELDS = REQUIRED_IDS + ("NETWORK", "VERSION", "TIMESTAMP")
+REQUIRED_IDS = ("vault_registry", "access_lease", "subscription")
+VERSIONS = tuple(f"{key}_version" for key in REQUIRED_IDS)
+REQUIRED_FIELDS = REQUIRED_IDS + VERSIONS + ("network", "deployed_at")
 CONTRACT_ID = re.compile(r"^C[A-Z2-7]{55}$")
 NETWORK = re.compile(r"^(testnet|mainnet|futurenet)$")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
@@ -73,15 +74,22 @@ def check_deployment_manifest() -> list[str]:
         value = values.get(key, "")
         if value and not CONTRACT_ID.match(value):
             errors.append(f"manifest: {key}: malformed contract ID {value!r}")
-    network = values.get("NETWORK", "")
+    network = values.get("network", "")
     if network and not NETWORK.match(network):
         errors.append(f"manifest: NETWORK: unsupported value {network!r}")
-    version = values.get("VERSION", "")
-    if version and not VERSION.match(version):
-        errors.append(f"manifest: VERSION: malformed semver {version!r}")
-    timestamp = values.get("TIMESTAMP", "")
-    if timestamp and not TIMESTAMP.match(timestamp):
-        errors.append(f"manifest: TIMESTAMP: malformed ISO-8601 UTC {timestamp!r}")
+    for key in VERSIONS:
+        version = values.get(key, "")
+        if version and not VERSION.fullmatch(version):
+            errors.append(f"manifest: {key}: malformed semver {version!r}")
+    timestamp = values.get("deployed_at", "")
+    if timestamp:
+        from datetime import datetime
+        try:
+            if not TIMESTAMP.fullmatch(timestamp):
+                raise ValueError
+            datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            errors.append(f"manifest: deployed_at: malformed ISO-8601 UTC {timestamp!r}")
     return errors
 
 

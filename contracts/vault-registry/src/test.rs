@@ -986,8 +986,7 @@ fn events_have_documented_shape() {
     let new_meta = String::from_str(&env, "ipfs://QmUpdated");
 
     // Helper: assert the most-recent event emitted by the contract.
-    let assert_last = |topics: soroban_sdk::Vec<soroban_sdk::Val>,
-                       data: soroban_sdk::Val| {
+    let assert_last = |topics: soroban_sdk::Vec<soroban_sdk::Val>, data: soroban_sdk::Val| {
         assert_eq!(
             env.events().all().filter_by_contract(&client.address),
             soroban_sdk::vec![&env, (client.address.clone(), topics, data)]
@@ -1055,7 +1054,7 @@ fn events_have_documented_shape() {
     // 9. canceltrans — ("canceltrans", id) | ()
     client.cancel_transfer(&id);
     assert_last(
-        (symbol_short!("canceltrans"), id.clone()).into_val(&env),
+        (soroban_sdk::Symbol::new(&env, "canceltrans"), id.clone()).into_val(&env),
         ().into_val(&env),
     );
 
@@ -1549,8 +1548,6 @@ fn tag_normalisation_does_not_break_alphabet_check() {
 /// `docs/CONTRACTS.md`.
 #[test]
 fn xdr_resource_fixture_stable() {
-    use soroban_sdk::testutils::storage::Persistent as _;
-
     let env = Env::default();
     env.mock_all_auths();
     let contract_id = env.register(VaultRegistry, ());
@@ -1587,8 +1584,6 @@ fn xdr_resource_fixture_stable() {
 /// without truncation.
 #[test]
 fn xdr_resource_max_size_fixture() {
-    use soroban_sdk::testutils::storage::Persistent as _;
-
     let env = Env::default();
     env.mock_all_auths();
     let contract_id = env.register(VaultRegistry, ());
@@ -1740,12 +1735,7 @@ fn list_sparse_mixed_states() {
     );
 
     // ── Case 3: only_listed=true, tag="alpha" ─────────────────────────────────
-    let alpha_listed = client.list(
-        &0u32,
-        &20u32,
-        &true,
-        &Some(String::from_str(&env, "alpha")),
-    );
+    let alpha_listed = client.list(&0u32, &20u32, &true, &Some(String::from_str(&env, "alpha")));
     assert_eq!(alpha_listed.len(), 2, "listed + tag=alpha: sp0, sp3");
     assert_eq!(
         alpha_listed.get(0).unwrap().id,
@@ -1813,24 +1803,14 @@ fn list_tag_filter_across_scan_boundary() {
     }
 
     // Page 1: start=0, limit=3, tag="even" → tb00, tb02, tb04
-    let p1 = client.list(
-        &0u32,
-        &3u32,
-        &false,
-        &Some(String::from_str(&env, "even")),
-    );
+    let p1 = client.list(&0u32, &3u32, &false, &Some(String::from_str(&env, "even")));
     assert_eq!(p1.len(), 3, "page 1 of even-tagged resources");
     assert_eq!(p1.get(0).unwrap().id, String::from_str(&env, "tb00"));
     assert_eq!(p1.get(1).unwrap().id, String::from_str(&env, "tb02"));
     assert_eq!(p1.get(2).unwrap().id, String::from_str(&env, "tb04"));
 
     // Page 2: start=5 (after tb04 at index 4), limit=3, tag="even" → tb06, tb08
-    let p2 = client.list(
-        &5u32,
-        &3u32,
-        &false,
-        &Some(String::from_str(&env, "even")),
-    );
+    let p2 = client.list(&5u32, &3u32, &false, &Some(String::from_str(&env, "even")));
     assert_eq!(p2.len(), 2, "page 2 of even-tagged resources");
     assert_eq!(p2.get(0).unwrap().id, String::from_str(&env, "tb06"));
     assert_eq!(p2.get(1).unwrap().id, String::from_str(&env, "tb08"));
@@ -1882,9 +1862,7 @@ fn gas_max_payload_full_page_budget() {
     let page = client.list(&0u32, &MAX_PAGE_SIZE, &false, &None);
     let list_cpu = env.cost_estimate().budget().cpu_instruction_cost();
     let list_mem = env.cost_estimate().budget().memory_bytes_cost();
-    std::println!(
-        "list(max_payload, {MAX_PAGE_SIZE}): cpu={list_cpu} mem={list_mem}"
-    );
+    std::println!("list(max_payload, {MAX_PAGE_SIZE}): cpu={list_cpu} mem={list_mem}");
 
     assert_eq!(page.len(), MAX_PAGE_SIZE, "must return a full page");
 
@@ -1966,7 +1944,10 @@ fn update_metadata_no_op_when_pointer_unchanged() {
 
     // TTL must not have been bumped (no storage write).
     let ttl_after = resource_storage_ttl(&env, &client.address, &id);
-    assert_eq!(ttl_before, ttl_after, "TTL must not change on no-op update_metadata");
+    assert_eq!(
+        ttl_before, ttl_after,
+        "TTL must not change on no-op update_metadata"
+    );
 }
 
 /// A real metadata change must still emit exactly one event.
@@ -1983,7 +1964,11 @@ fn update_metadata_emits_event_when_pointer_changes() {
     client.update_metadata(&id, &new_meta);
 
     let events = env.events().all().filter_by_contract(&client.address);
-    assert_eq!(events.events().len(), 1, "expected exactly one updmeta event");
+    assert_eq!(
+        events.events().len(),
+        1,
+        "expected exactly one updmeta event"
+    );
     assert_eq!(
         events,
         soroban_sdk::vec![
@@ -2007,7 +1992,13 @@ fn set_tags_no_op_when_tags_unchanged() {
     let id = String::from_str(&env, "tags-noop");
     let initial_tags = tags(&env, &["alpha", "beta"]);
 
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &initial_tags);
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &initial_tags,
+    );
 
     let ttl_before = resource_storage_ttl(&env, &client.address, &id);
     env.events().all(); // clear
@@ -2021,7 +2012,10 @@ fn set_tags_no_op_when_tags_unchanged() {
         "expected no event on no-op set_tags"
     );
     let ttl_after = resource_storage_ttl(&env, &client.address, &id);
-    assert_eq!(ttl_before, ttl_after, "TTL must not change on no-op set_tags");
+    assert_eq!(
+        ttl_before, ttl_after,
+        "TTL must not change on no-op set_tags"
+    );
 }
 
 /// Supplying uppercase equivalents that normalise to the already-stored tags
@@ -2033,7 +2027,13 @@ fn set_tags_no_op_when_case_equivalent_to_stored() {
 
     // Register with lowercase tags.
     let stored_tags = tags(&env, &["dataset", "research"]);
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &stored_tags);
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &stored_tags,
+    );
 
     env.events().all(); // clear
 
@@ -2059,14 +2059,24 @@ fn set_tags_emits_event_when_tags_change() {
     let (env, creator, client) = setup();
     let id = String::from_str(&env, "tags-change");
 
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &empty_tags(&env));
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
     env.events().all(); // clear
 
     let new_tags = tags(&env, &["finance"]);
     client.set_tags(&id, &new_tags);
 
     let events = env.events().all().filter_by_contract(&client.address);
-    assert_eq!(events.events().len(), 1, "expected exactly one settags event");
+    assert_eq!(
+        events.events().len(),
+        1,
+        "expected exactly one settags event"
+    );
     assert_eq!(
         events,
         soroban_sdk::vec![
@@ -2089,7 +2099,13 @@ fn set_price_no_op_when_price_unchanged() {
     let (env, creator, client) = setup();
     let id = String::from_str(&env, "price-noop");
 
-    client.register(&creator, &id, &500i128, &String::from_str(&env, "m"), &empty_tags(&env));
+    client.register(
+        &creator,
+        &id,
+        &500i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
 
     let ttl_before = resource_storage_ttl(&env, &client.address, &id);
     env.events().all(); // clear
@@ -2103,7 +2119,10 @@ fn set_price_no_op_when_price_unchanged() {
         "expected no event on no-op set_price"
     );
     let ttl_after = resource_storage_ttl(&env, &client.address, &id);
-    assert_eq!(ttl_before, ttl_after, "TTL must not change on no-op set_price");
+    assert_eq!(
+        ttl_before, ttl_after,
+        "TTL must not change on no-op set_price"
+    );
 }
 
 /// A real price change must still emit exactly one event.
@@ -2112,13 +2131,23 @@ fn set_price_emits_event_when_price_changes() {
     let (env, creator, client) = setup();
     let id = String::from_str(&env, "price-change");
 
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &empty_tags(&env));
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
     env.events().all(); // clear
 
     client.set_price(&id, &999i128);
 
     let events = env.events().all().filter_by_contract(&client.address);
-    assert_eq!(events.events().len(), 1, "expected exactly one setprice event");
+    assert_eq!(
+        events.events().len(),
+        1,
+        "expected exactly one setprice event"
+    );
     assert_eq!(
         events,
         soroban_sdk::vec![
@@ -2148,7 +2177,13 @@ fn retire_emits_retire_not_delist() {
 
     client.init(&admin);
     let id = String::from_str(&env, "retire-ev");
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &empty_tags(&env));
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
     env.events().all(); // clear
 
     client.retire_resource(&id);
@@ -2156,7 +2191,11 @@ fn retire_emits_retire_not_delist() {
     let events = env.events().all().filter_by_contract(&client.address);
 
     // Exactly one event: ("retire", id) | admin.
-    assert_eq!(events.events().len(), 1, "retire must emit exactly one event");
+    assert_eq!(
+        events.events().len(),
+        1,
+        "retire must emit exactly one event"
+    );
     assert_eq!(
         events,
         soroban_sdk::vec![
@@ -2192,7 +2231,13 @@ fn retire_discovery_event_sequence() {
     let id = String::from_str(&env, "lifecycle");
 
     // 1. register — resource enters discovery.
-    client.register(&creator, &id, &100i128, &String::from_str(&env, "m"), &empty_tags(&env));
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
     let ev = env.events().all().filter_by_contract(&client.address);
     assert_eq!(ev.events().len(), 1);
     // topic[0] == "register"

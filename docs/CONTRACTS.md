@@ -950,3 +950,880 @@ They add no new storage keys and do not modify any existing entry. All existing
 The new `SubStatus` contracttype and `BatchTooLarge` error code (14) are purely
 additive: older SDK-generated clients that do not know about them will simply
 not call the new functions. The existing `is_active` entrypoint is unaffected.
+
+## Exported entrypoints
+
+Each heading combines the contract name and the exported Rust method. The host supplies the environment argument.
+
+### `access_lease__init`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| admin | Address |
+
+### `access_lease__admin`
+
+Returns: Result<Address, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__set_admin`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| new_admin | Address |
+
+### `access_lease__propose_admin`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| pending_admin | Address |
+
+### `access_lease__accept_admin`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| pending_admin | Address |
+
+### `access_lease__cancel_admin_proposal`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__pending_admin`
+
+Returns: Option<Address>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__pending_admin_proposal`
+
+Returns: Option<PendingAdminProposal>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__get_version`
+
+Returns: String
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__is_compatible`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__grant_lease`
+
+Returns: Result<Lease, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+| duration_ledgers | u32 |
+
+### `access_lease__grant_leases`
+
+Returns: Result<soroban_sdk::Vec<Lease>, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| requests | soroban_sdk::Vec<(String, Address, u32)> |
+
+### `access_lease__extend_lease`
+
+Returns: Result<Lease, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+| extra_ledgers | u32 |
+
+### `access_lease__is_valid`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+
+### `access_lease__get_lease`
+
+Returns: Result<Lease, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+
+### `access_lease__revoke_lease`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+
+### `access_lease__revoke_leases`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| pairs | soroban_sdk::Vec<(String, Address)> |
+
+### `access_lease__lease_status`
+
+Returns: LeaseStatus
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| resource_id | String |
+| buyer | Address |
+
+### `access_lease__check_leases`
+
+Returns: Result<soroban_sdk::Vec<LeaseStatus>, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| queries | soroban_sdk::Vec<(String, Address)> |
+
+### `access_lease__extend_instance_ttl`
+
+Returns: ()
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `access_lease__upgrade`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| new_wasm_hash | BytesN<32> |
+
+### `access_lease__migrate`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `subscription__init`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| admin | Address |
+
+### `subscription__admin`
+
+Returns: Result<Address, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `subscription__set_admin`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| new_admin | Address |
+
+### `subscription__create_plan`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| publisher | Address |
+| plan_id | String |
+| price_per_cycle | i128 |
+
+### `subscription__set_plan_active`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| active | bool |
+
+### `subscription__get_plan`
+
+Returns: Result<Plan, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+
+### `subscription__subscribe`
+
+Returns: Result<Subscription, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+| payment_reference | String |
+
+### `subscription__renew`
+
+Returns: Result<Subscription, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+| payment_reference | String |
+
+### `subscription__cancel`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+
+### `subscription__is_active`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+
+### `subscription__get_subscription`
+
+Returns: Result<Subscription, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+
+### `subscription__sub_status`
+
+Returns: SubStatus
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| plan_id | String |
+| subscriber | Address |
+
+### `subscription__check_subscriptions`
+
+Returns: Result<soroban_sdk::Vec<SubStatus>, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| queries | soroban_sdk::Vec<(String, Address)> |
+
+### `subscription__get_version`
+
+Returns: String
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `subscription__is_compatible`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `subscription__upgrade`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| new_wasm_hash | BytesN<32> |
+
+### `subscription__migrate`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__init`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| admin | Address |
+
+### `vault_registry__admin`
+
+Returns: Result<Address, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__upgrade`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| new_wasm_hash | BytesN<32> |
+
+### `vault_registry__migrate`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__register`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| creator | Address |
+| id | String |
+| price | i128 |
+| metadata | String |
+| tags | Vec<String> |
+
+### `vault_registry__set_price`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| new_price | i128 |
+
+### `vault_registry__update_metadata`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| metadata | String |
+
+### `vault_registry__set_tags`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| tags | Vec<String> |
+
+### `vault_registry__propose_transfer`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| new_creator | Address |
+
+### `vault_registry__accept_transfer`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| new_creator | Address |
+
+### `vault_registry__cancel_transfer`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__set_listed`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+| listed | bool |
+
+### `vault_registry__delist`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__retire_resource`
+
+Returns: Result<(), Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__list`
+
+Returns: Vec<Resource>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| start | u32 |
+| limit | u32 |
+| only_listed | bool |
+| tag | Option<String> |
+
+### `vault_registry__list_ids`
+
+Returns: Vec<String>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| start | u32 |
+| limit | u32 |
+
+### `vault_registry__get`
+
+Returns: Result<Resource, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__exists`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__get_owner`
+
+Returns: Result<Address, Error>
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+| id | String |
+
+### `vault_registry__count`
+
+Returns: u32
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__version`
+
+Returns: String
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__get_version`
+
+Returns: String
+
+| Parameter | Type |
+|---|---|
+| env | Env |
+
+### `vault_registry__is_compatible`
+
+Returns: bool
+
+| Parameter | Type |
+|---|---|
+| version | String |
+
+## Event reference
+
+Topics appear in emission order. The first topic identifies the event.
+
+### `access_lease__InitEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | init |
+| data | admin | Address |
+
+### `access_lease__SetAdminEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | setadmin |
+| data | new_admin | Address |
+
+### `access_lease__ProposeAdminEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | proposeadmin |
+| data | pending_admin | Address |
+
+### `access_lease__AcceptAdminEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | acceptadmin |
+| data | new_admin | Address |
+
+### `access_lease__CancelAdminProposalEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | canceladmin |
+| data | cancelled_pending_admin | Address |
+
+### `access_lease__GrantEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | grant |
+| topic | resource_id | String |
+| topic | buyer | Address |
+| data | expires_at | u32 |
+
+### `access_lease__ExtendEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | extend |
+| topic | resource_id | String |
+| topic | buyer | Address |
+| data | expires_at | u32 |
+
+### `access_lease__RevokeEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | revoke |
+| topic | resource_id | String |
+| topic | buyer | Address |
+
+### `access_lease__UpgradeEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | upgrade |
+| data | new_wasm_hash | BytesN<32> |
+
+### `access_lease__MigrateEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | migrate |
+| data | new_version | String |
+
+### `subscription__InitEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | init |
+| data | admin | Address |
+
+### `subscription__SetAdminEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | setadmin |
+| data | new_admin | Address |
+
+### `subscription__PlanCreatedEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | plan |
+| topic | plan_id | String |
+| topic | publisher | Address |
+| data | price_per_cycle | i128 |
+
+### `subscription__PlanActiveEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | setactive |
+| topic | plan_id | String |
+| data | active | bool |
+
+### `subscription__SubscribedEvent`
+
+data_format: vec
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | subscribe |
+| topic | plan_id | String |
+| topic | subscriber | Address |
+| data | current_period_end | u32 |
+| data | price | i128 |
+| data | payment_reference | String |
+
+### `subscription__RenewedEvent`
+
+data_format: vec
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | renew |
+| topic | plan_id | String |
+| topic | subscriber | Address |
+| data | current_period_end | u32 |
+| data | price | i128 |
+| data | payment_reference | String |
+
+### `subscription__CancelledEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | cancel |
+| topic | plan_id | String |
+| topic | subscriber | Address |
+
+### `subscription__UpgradeEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | upgrade |
+| data | new_wasm_hash | BytesN<32> |
+
+### `vault_registry__InitEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | init |
+| data | admin | Address |
+
+### `vault_registry__UpgradeEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | upgrade |
+| data | new_wasm_hash | BytesN<32> |
+
+### `vault_registry__RegisterEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | register |
+| topic | creator | Address |
+| data | id | String |
+
+### `vault_registry__SetPriceEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | setprice |
+| topic | id | String |
+| data | price | i128 |
+
+### `vault_registry__UpdateMetadataEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | updmeta |
+| topic | id | String |
+| data | new_metadata | String |
+
+### `vault_registry__SetTagsEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | settags |
+| topic | id | String |
+| data | tags | Vec<String> |
+
+### `vault_registry__ProposeTransferEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | proptrans |
+| topic | id | String |
+| data | proposed_creator | Address |
+
+### `vault_registry__TransferEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | transfer |
+| topic | id | String |
+| data | new_creator | Address |
+
+### `vault_registry__CancelTransferEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | canceltrans |
+| topic | id | String |
+
+### `vault_registry__SetListedEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | setlisted |
+| topic | id | String |
+| data | listed | bool |
+
+### `vault_registry__ResourceDelistedEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | delist |
+| topic | id | String |
+| data | caller | Address |
+
+### `vault_registry__ResourceRetiredEvent`
+
+data_format: single-value
+
+| Kind | Field | Type or value |
+|---|---|---|
+| topic | discriminator | retire |
+| topic | id | String |
+| data | admin | Address |

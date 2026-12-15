@@ -48,7 +48,7 @@ use super::*;
 use proptest::prelude::*;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, Env, IntoVal, String, Symbol, Val, Vec,
+    Address, Env, String,
 };
 
 /// Ledgers entries stay live for in these tests, so advancing time past a full
@@ -106,21 +106,23 @@ fn set_ledger(env: &Env, seq: u32) {
 
 /// Counts the events emitted by the contract whose topic is `cancel`.
 fn cancel_event_count(env: &Env, contract: &Address) -> usize {
-    let topic: Vec<Val> = (Symbol::new(env, "cancel"),).into_val(env);
-    env.events()
-        .all()
-        .iter()
-        .filter(|(addr, topics, _)| addr == contract && *topics == topic)
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    env.events().all().filter_by_contract(contract).events().iter()
+        .filter(|event| {
+            let ContractEventBody::V0(body) = &event.body;
+            matches!(body.topics.first(), Some(ScVal::Symbol(name)) if name.0.as_slice() == b"cancel")
+        })
         .count()
 }
 
 /// Counts the events emitted by the contract whose topic is `setactive`.
 fn setactive_event_count(env: &Env, contract: &Address) -> usize {
-    let topic: Vec<Val> = (Symbol::new(env, "setactive"),).into_val(env);
-    env.events()
-        .all()
-        .iter()
-        .filter(|(addr, topics, _)| addr == contract && *topics == topic)
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    env.events().all().filter_by_contract(contract).events().iter()
+        .filter(|event| {
+            let ContractEventBody::V0(body) = &event.body;
+            matches!(body.topics.first(), Some(ScVal::Symbol(name)) if name.0.as_slice() == b"setactive")
+        })
         .count()
 }
 
@@ -201,6 +203,7 @@ proptest! {
         let client = c.client();
         let s = client.subscribe(&c.plan, &c.sub, &c.payref);
         client.cancel(&c.plan, &c.sub);
+        prop_assert_eq!(cancel_event_count(&c.env, &c.id), 1);
         let t = now + elapsed;
         set_ledger(&c.env, t);
         let base = if s.current_period_end > t { s.current_period_end } else { t };
@@ -216,12 +219,11 @@ proptest! {
         let c = setup(now);
         let client = c.client();
         client.set_plan_active(&c.plan, &false);
-        let before = setactive_event_count(&c.env, &c.id);
         client.set_plan_active(&c.plan, &true);
         let after_first = setactive_event_count(&c.env, &c.id);
-        prop_assert_eq!(after_first, before + 1);
+        prop_assert_eq!(after_first, 1);
         client.set_plan_active(&c.plan, &true);
-        prop_assert_eq!(setactive_event_count(&c.env, &c.id), after_first);
+        prop_assert_eq!(setactive_event_count(&c.env, &c.id), 0);
         prop_assert!(client.get_plan(&c.plan).active);
     }
 
@@ -232,12 +234,11 @@ proptest! {
     fn repeated_deactivation_is_noop(now in 0..=MAX_START) {
         let c = setup(now);
         let client = c.client();
-        let before = setactive_event_count(&c.env, &c.id);
         client.set_plan_active(&c.plan, &false);
         let after_first = setactive_event_count(&c.env, &c.id);
-        prop_assert_eq!(after_first, before + 1);
+        prop_assert_eq!(after_first, 1);
         client.set_plan_active(&c.plan, &false);
-        prop_assert_eq!(setactive_event_count(&c.env, &c.id), after_first);
+        prop_assert_eq!(setactive_event_count(&c.env, &c.id), 0);
         prop_assert!(!client.get_plan(&c.plan).active);
     }
 }
