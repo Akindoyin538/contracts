@@ -67,7 +67,7 @@ pub const MAX_PLAN_ID_LEN: u32 = 64;
 pub const MAX_PAYMENT_REFERENCE_LEN: u32 = 64;
 
 /// Maximum number of `(plan_id, subscriber)` pairs accepted by
-/// [`check_subscriptions`] in a single call.
+/// `check_subscriptions` in a single call.
 ///
 /// At 50 entries × ~1 persistent read each the worst-case ledger-entry budget
 /// is well within the Soroban per-transaction limit. Callers with more than 50
@@ -103,7 +103,7 @@ pub struct Subscription {
     pub total_renewals: u32,
 }
 
-/// The result of a single membership check in [`check_subscriptions`].
+/// The result of a single membership check in `check_subscriptions`.
 ///
 /// Mirrors `LeaseStatus` in `access-lease` with the vocabulary appropriate for
 /// subscriptions:
@@ -483,7 +483,7 @@ impl SubscriptionManager {
     ///   `current_period_end ≤ ledger.sequence()`.
     ///
     /// When a record is found (Active or Expired) the persistent-entry TTL is
-    /// extended, matching the behaviour of [`is_active`] and [`get_subscription`].
+    /// extended, matching the behaviour of `is_active` and `get_subscription`.
     ///
     /// **Expiry boundary:** `current_period_end == ledger.sequence()` returns
     /// `Expired` — consistent with the exclusive boundary rule.

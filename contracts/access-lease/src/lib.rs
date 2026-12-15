@@ -30,8 +30,8 @@ const BUMP_THRESH: u32 = PERSISTENT_TTL_THRESHOLD;
 /// Maximum accepted length (in bytes) of a `resource_id`.
 pub const MAX_RESOURCE_ID_LEN: u32 = 64;
 
-/// Maximum number of entries accepted by [`grant_leases`], [`check_leases`],
-/// and [`revoke_leases`] in a single call.
+/// Maximum number of entries accepted by `grant_leases`, `check_leases`,
+/// and `revoke_leases` in a single call.
 pub const MAX_BATCH_SIZE: u32 = 50;
 
 /// Maximum accepted lease duration in ledgers.
@@ -224,7 +224,7 @@ impl AccessLease {
 
     /// Directly rotate the admin in a single step.
     ///
-    /// **Deprecated** — prefer the two-step [`propose_admin`] / [`accept_admin`]
+    /// **Deprecated** — prefer the two-step `propose_admin` / `accept_admin`
     /// flow (issue #42) to protect against mistyped addresses that would
     /// permanently lock the contract.  This function is kept for backwards
     /// compatibility only.
@@ -243,7 +243,7 @@ impl AccessLease {
     ///
     /// The current admin nominates `pending_admin`.  The proposal is stored in
     /// instance storage and must be accepted by `pending_admin` via
-    /// [`accept_admin`] to take effect.  Calling `propose_admin` again
+    /// `accept_admin` to take effect.  Calling `propose_admin` again
     /// overwrites any previous pending proposal, unless the nominee is the same
     /// as the current pending admin (returns [`Error::AlreadyPendingAdmin`]) or
     /// is already the active admin (returns [`Error::AlreadyAdmin`]).
@@ -401,7 +401,7 @@ impl AccessLease {
     ///
     /// **Batch size:** accepts 1 to [`MAX_BATCH_SIZE`] requests (inclusive).
     /// An empty vector is rejected with [`Error::InvalidDuration`] (use
-    /// [`grant_lease`] for a single grant). A vector exceeding [`MAX_BATCH_SIZE`]
+    /// `grant_lease` for a single grant). A vector exceeding [`MAX_BATCH_SIZE`]
     /// entries is rejected with [`Error::BatchTooLarge`]. Both checks happen
     /// before any storage write, so the call is an atomic no-op on failure.
     ///
@@ -557,7 +557,7 @@ impl AccessLease {
 
     /// Return a structured [`LeaseStatus`] for the given `(resource_id, buyer)` pair.
     ///
-    /// Unlike [`is_valid`] (boolean) or [`get_lease`] (full record or error),
+    /// Unlike `is_valid` (boolean) or `get_lease` (full record or error),
     /// this helper gives callers a single call that distinguishes three states:
     ///
     /// - `LeaseStatus::Missing`  — no record (never granted, or revoked).
@@ -566,7 +566,7 @@ impl AccessLease {
     /// - `LeaseStatus::Expired`  — record exists but already past `expires_at`.
     ///
     /// When a record is found (Active or Expired) the persistent-entry TTL is
-    /// extended, matching the behaviour of [`is_valid`] and [`get_lease`].
+    /// extended, matching the behaviour of `is_valid` and `get_lease`.
     ///
     /// **Expiry boundary:** a lease with `expires_at == ledger.sequence()` is
     /// `Expired`, not `Active`. Validity is strict: `expires_at` is exclusive.
