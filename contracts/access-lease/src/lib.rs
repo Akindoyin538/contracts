@@ -576,9 +576,11 @@ impl AccessLease {
         match env.storage().persistent().get::<_, Lease>(&key) {
             None => LeaseStatus::Missing,
             Some(lease) => {
-                env.storage()
-                    .persistent()
-                    .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL);
+                env.storage().persistent().extend_ttl(
+                    &key,
+                    PERSISTENT_TTL_THRESHOLD,
+                    PERSISTENT_TTL,
+                );
                 let now = env.ledger().sequence();
                 if lease.expires_at > now {
                     LeaseStatus::Active(lease.expires_at - now)
@@ -1330,7 +1332,7 @@ mod tests {
     /// CI runs this test: if it fails, the `Lease` layout changed. Only update
     /// `LEASE_XDR_LEN` after confirming the change is intentional and after
     /// migrating any persisted data / updating `docs/CONTRACTS.md`.
-    const LEASE_XDR_LEN: u32 = 0;
+    const LEASE_XDR_LEN: u32 = 196;
 
     #[test]
     fn lease_xdr_encoding_size_is_stable() {
@@ -1373,7 +1375,8 @@ mod tests {
             .events()
             .all()
             .filter_by_contract(&client.address)
-            .events().is_empty());
+            .events()
+            .is_empty());
     }
 
     /// A batch of exactly MAX_BATCH_SIZE succeeds.
@@ -1382,7 +1385,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &std::format!( "r{}", i));
+            let rid = String::from_str(&env, &std::format!("r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1396,7 +1399,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..=MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &std::format!( "r{}", i));
+            let rid = String::from_str(&env, &std::format!("r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1523,7 +1526,10 @@ mod tests {
 
         let all = env.events().all().filter_by_contract(&client.address);
         // The last event must be canceladmin.
-        assert_eq!(super::event_name(all.events().last().unwrap()), b"canceladmin");
+        assert_eq!(
+            super::event_name(all.events().last().unwrap()),
+            b"canceladmin"
+        );
     }
 
     /// Only the current admin can cancel a proposal.
@@ -1605,10 +1611,7 @@ mod tests {
         assert_eq!(client.pending_admin(), Some(c.clone()));
 
         // B can no longer accept.
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NotPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NotPendingAdmin)),);
 
         // C can accept.
         client.accept_admin(&c);
@@ -1625,10 +1628,7 @@ mod tests {
         client.cancel_admin_proposal();
 
         assert_eq!(client.pending_admin(), None);
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NoPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NoPendingAdmin)),);
     }
 
     /// B accepts the proposal and becomes admin; A is no longer admin.
@@ -1675,10 +1675,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let b = Address::generate(&env);
 
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NoPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NoPendingAdmin)),);
         assert_eq!(
             client.try_cancel_admin_proposal(),
             Err(Ok(Error::NoPendingProposal)),
@@ -1743,7 +1740,10 @@ mod tests {
 
         // Verify the proposeadmin event topics for the replacement.
         let all = env.events().all().filter_by_contract(&client.address);
-        assert_eq!(super::event_name(all.events().last().unwrap()), b"proposeadmin");
+        assert_eq!(
+            super::event_name(all.events().last().unwrap()),
+            b"proposeadmin"
+        );
     }
 }
 #[cfg(test)]

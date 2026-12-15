@@ -48,7 +48,7 @@ use super::*;
 use proptest::prelude::*;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, Env, IntoVal, String, Symbol, Val, Vec,
+    Address, Env, String,
 };
 
 /// Ledgers entries stay live for in these tests, so advancing time past a full
@@ -106,21 +106,23 @@ fn set_ledger(env: &Env, seq: u32) {
 
 /// Counts the events emitted by the contract whose topic is `cancel`.
 fn cancel_event_count(env: &Env, contract: &Address) -> usize {
-    let topic: Vec<Val> = (Symbol::new(env, "cancel"),).into_val(env);
-    env.events()
-        .all()
-        .iter()
-        .filter(|(addr, topics, _)| addr == contract && *topics == topic)
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    env.events().all().filter_by_contract(contract).events().iter()
+        .filter(|event| {
+            let ContractEventBody::V0(body) = &event.body;
+            matches!(body.topics.first(), Some(ScVal::Symbol(name)) if name.0.as_slice() == b"cancel")
+        })
         .count()
 }
 
 /// Counts the events emitted by the contract whose topic is `setactive`.
 fn setactive_event_count(env: &Env, contract: &Address) -> usize {
-    let topic: Vec<Val> = (Symbol::new(env, "setactive"),).into_val(env);
-    env.events()
-        .all()
-        .iter()
-        .filter(|(addr, topics, _)| addr == contract && *topics == topic)
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    env.events().all().filter_by_contract(contract).events().iter()
+        .filter(|event| {
+            let ContractEventBody::V0(body) = &event.body;
+            matches!(body.topics.first(), Some(ScVal::Symbol(name)) if name.0.as_slice() == b"setactive")
+        })
         .count()
 }
 

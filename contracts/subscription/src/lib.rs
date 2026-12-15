@@ -272,7 +272,8 @@ impl SubscriptionManager {
             return Err(Error::SameAdmin);
         }
         env.storage().instance().set(&DataKey::Admin, &new_admin);
-        SetAdminEvent { new_admin }.publish(&env)
+        SetAdminEvent { new_admin }.publish(&env);
+        Ok(())
     }
 
     pub fn create_plan(
@@ -299,7 +300,9 @@ impl SubscriptionManager {
             active: true,
         };
         env.storage().persistent().set(&key, &plan);
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
         PlanCreatedEvent {
             plan_id,
             publisher,
@@ -323,7 +326,9 @@ impl SubscriptionManager {
         }
         plan.active = active;
         env.storage().persistent().set(&key, &plan);
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
         PlanActiveEvent { plan_id, active }.publish(&env);
         Ok(())
     }
@@ -354,9 +359,7 @@ impl SubscriptionManager {
         let now = env.ledger().sequence();
 
         // Allow re-subscribe for cancelled or expired subscriptions.
-        let base = if let Some(existing) =
-            env.storage().persistent().get::<_, Subscription>(&key)
-        {
+        let base = if let Some(existing) = env.storage().persistent().get::<_, Subscription>(&key) {
             if !existing.cancelled && existing.current_period_end > now {
                 return Err(Error::AlreadySubbed);
             }
@@ -376,7 +379,9 @@ impl SubscriptionManager {
             total_renewals: 0,
         };
         env.storage().persistent().set(&key, &sub);
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
         SubscribedEvent {
             plan_id,
             subscriber,
@@ -412,7 +417,9 @@ impl SubscriptionManager {
         sub.cancelled = false;
         sub.total_renewals = sub.total_renewals.saturating_add(1);
         env.storage().persistent().set(&key, &sub);
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
         RenewedEvent {
             plan_id,
             subscriber,
@@ -438,8 +445,14 @@ impl SubscriptionManager {
         }
         sub.cancelled = true;
         env.storage().persistent().set(&key, &sub);
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
-        CancelledEvent { plan_id, subscriber }.publish(&env);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
+        CancelledEvent {
+            plan_id,
+            subscriber,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -462,7 +475,9 @@ impl SubscriptionManager {
             .persistent()
             .get::<_, Subscription>(&key)
             .ok_or(Error::SubNotFound)?;
-        env.storage().persistent().extend_ttl(&key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, BUMP_THRESH, BUMP);
         Ok(sub)
     }
 
@@ -579,7 +594,9 @@ impl SubscriptionManager {
 
     fn save_sub(env: &Env, key: &DataKey, sub: &Subscription) {
         env.storage().persistent().set(key, sub);
-        env.storage().persistent().extend_ttl(key, BUMP_THRESH, BUMP);
+        env.storage()
+            .persistent()
+            .extend_ttl(key, BUMP_THRESH, BUMP);
     }
 }
 
@@ -588,7 +605,7 @@ mod tests {
     use super::*;
     use soroban_sdk::{
         testutils::{Address as _, Ledger as _},
-        vec, Address, Env, String,
+        Address, Env, String,
     };
 
     fn setup() -> (Env, Address, Address, String) {
@@ -665,20 +682,20 @@ mod tests {
         queries.push_back((plan_id.clone(), sub2.clone()));
         queries.push_back((plan_id.clone(), sub3.clone()));
 
-        let results = client.check_subscriptions(&queries).unwrap();
+        let results = client.check_subscriptions(&queries);
         assert_eq!(results.len(), 4);
 
         // sub0: still active (period_end is exclusive — ledger == period_end is Expired)
         // We're AT period_end, so sub0 is Expired too. Recheck at period_end - 1.
         env.ledger().set_sequence_number(period_end - 1);
-        let results = client.check_subscriptions(&queries).unwrap();
+        let results = client.check_subscriptions(&queries);
 
         match results.get_unchecked(0) {
             SubStatus::Active(rem) => assert_eq!(rem, 1),
             other => panic!("sub0 expected Active(1), got {:?}", other),
         }
         assert_eq!(results.get_unchecked(1), SubStatus::Active(1)); // sub1 same window
-        // sub2 cancelled-but-active: SubStatus is Active because period hasn't ended
+                                                                    // sub2 cancelled-but-active: SubStatus is Active because period hasn't ended
         match results.get_unchecked(2) {
             SubStatus::Active(rem) => assert!(rem > 0),
             other => panic!("sub2 expected Active, got {:?}", other),
@@ -687,7 +704,7 @@ mod tests {
 
         // Now advance to exactly period_end — all become Expired.
         env.ledger().set_sequence_number(period_end);
-        let results = client.check_subscriptions(&queries).unwrap();
+        let results = client.check_subscriptions(&queries);
         assert_eq!(results.get_unchecked(0), SubStatus::Expired);
         assert_eq!(results.get_unchecked(1), SubStatus::Expired);
         assert_eq!(results.get_unchecked(2), SubStatus::Expired);
@@ -717,7 +734,7 @@ mod tests {
         for _ in 0..MAX_BATCH_SIZE {
             queries.push_back((plan_id.clone(), Address::generate(&env)));
         }
-        let results = client.check_subscriptions(&queries).unwrap();
+        let results = client.check_subscriptions(&queries);
         // All are unsubscribed → Missing.
         assert_eq!(results.len(), MAX_BATCH_SIZE);
         for i in 0..MAX_BATCH_SIZE {
@@ -797,3 +814,18 @@ mod tests {
 
 #[cfg(test)]
 mod expiry_props;
+
+#[test]
+fn subscription_xdr_encoding_size_is_stable() {
+    use soroban_sdk::{testutils::Address as _, xdr::ToXdr};
+    let env = Env::default();
+    let sub = Subscription {
+        plan_id: String::from_str(&env, "plan-a"),
+        subscriber: Address::generate(&env),
+        started_at: 1,
+        current_period_end: 2,
+        cancelled: false,
+        total_renewals: 0,
+    };
+    assert_eq!(sub.to_xdr(&env).len(), 232);
+}

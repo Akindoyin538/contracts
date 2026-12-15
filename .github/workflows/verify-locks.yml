@@ -17,4 +17,6 @@ jobs:
           echo FMT_START
           find contracts -name '*.rs' -print0 | tar --null -T - -czf - | base64 -w 1024
           echo FMT_END
-          cargo check --workspace --all-targets --locked
+          cargo test --locked --workspace --no-fail-fast
+      - if: always()
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
