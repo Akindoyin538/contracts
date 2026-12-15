@@ -57,6 +57,14 @@ pub struct Lease {
     pub duration_ledgers: u32,
 }
 
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub enum LeaseStatus {
+    Missing,
+    Active(u32),
+    Expired,
+}
+
 /// A pending admin proposal, storing both the nominee and the ledger by which
 /// acceptance must occur.
 ///
@@ -669,7 +677,7 @@ impl AccessLease {
             .instance()
             .get(&DataKey::Admin)
             .ok_or(Error::NotInitialised)?;
-        common::require_admin(env, &admin);
+        admin.require_auth();
         env.storage().instance().extend_ttl(BUMP_THRESH, BUMP);
         Ok(())
     }
@@ -1365,7 +1373,7 @@ mod tests {
             .events()
             .all()
             .filter_by_contract(&client.address)
-            .is_empty());
+            .events().is_empty());
     }
 
     /// A batch of exactly MAX_BATCH_SIZE succeeds.
@@ -1374,7 +1382,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &soroban_sdk::format!(&env, "r{}", i));
+            let rid = String::from_str(&env, &std::format!( "r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1388,7 +1396,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..=MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &soroban_sdk::format!(&env, "r{}", i));
+            let rid = String::from_str(&env, &std::format!( "r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1426,15 +1434,8 @@ mod tests {
 
         // No grant events should have been emitted for the batch.
         let all_events = env.events().all().filter_by_contract(&client.address);
-        for event in all_events.iter() {
-            // topics is a Vec<Val>; check the first topic symbol is not "grant"
-            let topics: soroban_sdk::Vec<soroban_sdk::Val> = event.1;
-            if !topics.is_empty() {
-                let first: soroban_sdk::Val = topics.get_unchecked(0);
-                let grant_sym: soroban_sdk::Val =
-                    soroban_sdk::symbol_short!("grant").into_val(&env);
-                assert_ne!(first, grant_sym, "unexpected grant event emitted");
-            }
+        for event in all_events.events() {
+            assert_ne!(super::event_name(event), b"grant");
         }
     }
 
@@ -1522,15 +1523,7 @@ mod tests {
 
         let all = env.events().all().filter_by_contract(&client.address);
         // The last event must be canceladmin.
-        let last = all.last_unchecked();
-        let topics: soroban_sdk::Vec<soroban_sdk::Val> = last.1;
-        let expected_topic: soroban_sdk::Val =
-            soroban_sdk::Symbol::new(&env, "canceladmin").into_val(&env);
-        assert_eq!(
-            topics.get_unchecked(0),
-            expected_topic,
-            "expected canceladmin event topic"
-        );
+        assert_eq!(super::event_name(all.events().last().unwrap()), b"canceladmin");
     }
 
     /// Only the current admin can cancel a proposal.
@@ -1750,12 +1743,21 @@ mod tests {
 
         // Verify the proposeadmin event topics for the replacement.
         let all = env.events().all().filter_by_contract(&client.address);
-        let last = all.last_unchecked();
-        let topics: soroban_sdk::Vec<soroban_sdk::Val> = last.1;
-        let expected_topic: soroban_sdk::Val =
-            soroban_sdk::Symbol::new(&env, "proposeadmin").into_val(&env);
-        assert_eq!(topics.get_unchecked(0), expected_topic);
+        assert_eq!(super::event_name(all.events().last().unwrap()), b"proposeadmin");
     }
 }
 #[cfg(test)]
 mod expiry_props;
+
+#[cfg(test)]
+extern crate std;
+
+#[cfg(test)]
+fn event_name(event: &soroban_sdk::xdr::ContractEvent) -> &[u8] {
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    let ContractEventBody::V0(body) = &event.body;
+    match body.topics.first() {
+        Some(ScVal::Symbol(symbol)) => symbol.0.as_slice(),
+        _ => &[],
+    }
+}

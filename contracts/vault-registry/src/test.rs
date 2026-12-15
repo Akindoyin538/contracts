@@ -1055,7 +1055,7 @@ fn events_have_documented_shape() {
     // 9. canceltrans — ("canceltrans", id) | ()
     client.cancel_transfer(&id);
     assert_last(
-        (symbol_short!("canceltrans"), id.clone()).into_val(&env),
+        (soroban_sdk::Symbol::new(&env, "canceltrans"), id.clone()).into_val(&env),
         ().into_val(&env),
     );
 

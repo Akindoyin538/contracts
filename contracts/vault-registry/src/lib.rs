@@ -935,7 +935,7 @@ impl VaultRegistry {
             .instance()
             .get(&DataKey::Admin)
             .ok_or(Error::NotInitialised)?;
-        common::require_admin(env, &admin);
+        admin.require_auth();
         Ok(())
     }
 
