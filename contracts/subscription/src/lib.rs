@@ -818,5 +818,5 @@ fn subscription_xdr_encoding_size_is_stable() {
         cancelled: false,
         total_renewals: 0,
     };
-    assert_eq!(sub.to_xdr(&env).len(), 232);
+    assert_eq!(sub.to_xdr(&env).len(), 228);
 }

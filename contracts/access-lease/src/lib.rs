@@ -1735,14 +1735,14 @@ mod tests {
         client.propose_admin(&b);
         // Replacing B with C is allowed because C ≠ B.
         client.propose_admin(&c);
-        assert_eq!(client.pending_admin(), Some(c.clone()));
-
+        // Check the emission before the next invocation replaces the event buffer.
         // Verify the proposeadmin event topics for the replacement.
         let all = env.events().all().filter_by_contract(&client.address);
         assert_eq!(
             super::event_name(all.events().last().unwrap()),
             b"proposeadmin"
         );
+        assert_eq!(client.pending_admin(), Some(c));
     }
 }
 #[cfg(test)]

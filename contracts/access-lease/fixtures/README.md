@@ -14,9 +14,8 @@ exercise the full upgraded interface.
 
 ## Regenerating
 
-The checked-in file is **bootstrapped** from the vault-registry fixture for the
-initial commit.  Regenerate it with the actual `access-lease` WASM before
-promoting to mainnet:
+The checked-in fixture was built from `access-lease` using Stellar CLI 30.0.1.
+Regenerate it after changing the upgrade target:
 
 ```sh
 # From contracts/access-lease/

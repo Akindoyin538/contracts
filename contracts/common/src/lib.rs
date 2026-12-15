@@ -140,14 +140,20 @@ mod tests {
         assert!(!is_compatible(VERSION + 1));
     }
 
+    #[soroban_sdk::contract]
+    struct StorageContract;
+
     #[test]
     fn state_version_roundtrip() {
         let env = Env::default();
-        assert_eq!(read_state_version(&env), None);
-        assert!(ensure_compatible(&env).is_ok());
-        write_state_version(&env);
-        assert_eq!(read_state_version(&env), Some(VERSION));
-        assert!(ensure_compatible(&env).is_ok());
+        let id = env.register(StorageContract, ());
+        env.as_contract(&id, || {
+            assert_eq!(read_state_version(&env), None);
+            assert!(ensure_compatible(&env).is_ok());
+            write_state_version(&env);
+            assert_eq!(read_state_version(&env), Some(VERSION));
+            assert!(ensure_compatible(&env).is_ok());
+        });
     }
 
     #[test]
