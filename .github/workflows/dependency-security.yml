@@ -17,7 +17,7 @@ permissions:
 # "Report audit tool version" step) and review the cargo-audit changelog before
 # updating; the scheduled audit must not change behavior on its own.
 env:
-  CARGO_AUDIT_VERSION: '0.21.1'
+  CARGO_AUDIT_VERSION: '0.23.0'
 
 jobs:
   dependency-review:

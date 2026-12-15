@@ -1,0 +1,21 @@
+name: Verify dependency resolution
+on:
+  push:
+    branches: [ci/verify-locks-dec15]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          cargo update -p rustix -p serde_json
+          echo LOCK_START
+          gzip -nc Cargo.lock | base64 -w 1024
+          echo LOCK_END
+          cargo tree -i curve25519-dalek
+          cargo tree -i crypto-bigint
