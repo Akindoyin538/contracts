@@ -153,9 +153,9 @@ mod tests {
     #[test]
     fn shared_ttl_policy_is_valid() {
         assert!(is_valid_ttl_policy(BUMP_THRESH, BUMP));
-        assert!(BUMP_THRESH < BUMP);
-        assert!(BUMP_THRESH > 0);
-        assert!(BUMP > 0);
+        const { assert!(BUMP_THRESH < BUMP) };
+        const { assert!(BUMP_THRESH > 0) };
+        const { assert!(BUMP > 0) };
     }
 
     #[test]

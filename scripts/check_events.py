@@ -64,7 +64,7 @@ class FunctionSpec:
 
 # Matches `#[contractevent]` blocks and captures the struct body.
 CONTRACT_EVENT_RE = re.compile(
-    r"#\[contractevent[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*"
+    r"#\[contractevent(?:\([^)]*\))?\]\s*(?:#\[[^\]]*\]\s*)*"
     r"(?:pub\s+)?struct\s+(?P<name>\w+)\s*\{(?P<body>[^}]*)\}",
     re.DOTALL,
 )
@@ -80,7 +80,7 @@ DATA_FORMAT_RE = re.compile(r"data_format\s*=\s*\"(?P<fmt>[^\"]+)\"")
 
 # Matches exported contract entrypoints: `pub fn name(...) -> Ret {`.
 CONTRACT_FN_RE = re.compile(
-    r"pub\s+fn\s+(?P<name>\w+)\s*\((?P<params>[^)]*)\)"
+    r"pub\s+fn\s+(?P<name>\w+)\s*\((?P<params>(?:[^()]|\([^()]*\))*)\)"
     r"\s*(?:->\s*(?P<ret>[^{]+?))?\s*\{",
     re.DOTALL,
 )
@@ -128,19 +128,15 @@ def parse_rust_events(
         data_format = fmt_match.group("fmt") if fmt_match else "single-value"
 
         spec = EventSpec(data_format=data_format)
-        # Split the body into field chunks so `#[topic]` stays attached to the
-        # field that follows it.
-        chunks = re.split(r"(?=#\[topic\])", body)
-        for chunk in chunks:
-            is_topic = bool(TOPIC_ATTR_RE.search(chunk))
-            for f_match in FIELD_RE.finditer(chunk):
-                fname = f_match.group("name")
-                fty = _normalise_type(f_match.group("ty"))
-                entry = f"{fname}: {fty}"
-                if is_topic:
-                    spec.topics.append(entry)
-                else:
-                    spec.data.append(entry)
+        discriminator = re.search(r'topics\s*=\s*\[\s*"([^"]+)"', header)
+        if discriminator:
+            spec.topics.append(f"discriminator: {discriminator.group(1)}")
+        previous = 0
+        for field_match in FIELD_RE.finditer(body):
+            prefix = body[previous:field_match.start()]
+            target = spec.topics if TOPIC_ATTR_RE.search(prefix) else spec.data
+            target.append(f"{field_match.group('name')}: {_normalise_type(field_match.group('ty'))}")
+            previous = field_match.end()
         events[name] = spec
     return events, duplicates
 
@@ -171,7 +167,7 @@ def parse_rust_functions(
         spec = FunctionSpec()
         raw_params = match.group("params").strip()
         if raw_params:
-            for raw in raw_params.split(","):
+            for raw in re.split(r",(?![^()]*\))(?![^<>]*>)", raw_params):
                 raw = raw.strip()
                 if not raw:
                     continue
@@ -422,15 +418,20 @@ def main() -> int:
         origin = str(path.relative_to(ROOT))
         source = path.read_text(encoding="utf-8")
         events, event_dupes = parse_rust_events(source, origin)
-        fns, fn_dupes = parse_rust_functions(source, origin)
+        # Only contractimpl blocks expose callable entrypoints. Different
+        # contracts can export the same name with different arguments.
+        blocks = re.findall(r"#\[contractimpl\]\s*impl\s+\w+\s*\{(.*?)^}", source, re.M | re.S)
+        fns, fn_dupes = parse_rust_functions("\n".join(blocks), origin)
         errors.extend(event_dupes)
         errors.extend(fn_dupes)
         for name, spec in events.items():
+            name = path.parents[1].name.replace("-", "_") + "__" + name
             if name in source_events:
                 errors.append(f"event `{name}` defined in multiple files")
                 continue
             source_events[name] = spec
         for name, spec in fns.items():
+            name = path.parents[1].name.replace("-", "_") + "__" + name
             if name in source_fns:
                 errors.append(f"function `{name}` defined in multiple files")
                 continue
@@ -456,4 +457,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

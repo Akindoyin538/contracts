@@ -57,6 +57,14 @@ pub struct Lease {
     pub duration_ledgers: u32,
 }
 
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub enum LeaseStatus {
+    Missing,
+    Active(u32),
+    Expired,
+}
+
 /// A pending admin proposal, storing both the nominee and the ledger by which
 /// acceptance must occur.
 ///
@@ -270,8 +278,7 @@ impl AccessLease {
         let deadline = env
             .ledger()
             .sequence()
-            .checked_add(ADMIN_PROPOSAL_TTL_LEDGERS)
-            .unwrap_or(u32::MAX);
+            .saturating_add(ADMIN_PROPOSAL_TTL_LEDGERS);
 
         env.storage().instance().set(
             &DataKey::PendingAdmin,
@@ -568,9 +575,11 @@ impl AccessLease {
         match env.storage().persistent().get::<_, Lease>(&key) {
             None => LeaseStatus::Missing,
             Some(lease) => {
-                env.storage()
-                    .persistent()
-                    .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL);
+                env.storage().persistent().extend_ttl(
+                    &key,
+                    PERSISTENT_TTL_THRESHOLD,
+                    PERSISTENT_TTL,
+                );
                 let now = env.ledger().sequence();
                 if lease.expires_at > now {
                     LeaseStatus::Active(lease.expires_at - now)
@@ -669,7 +678,7 @@ impl AccessLease {
             .instance()
             .get(&DataKey::Admin)
             .ok_or(Error::NotInitialised)?;
-        common::require_admin(env, &admin);
+        admin.require_auth();
         env.storage().instance().extend_ttl(BUMP_THRESH, BUMP);
         Ok(())
     }
@@ -1322,7 +1331,7 @@ mod tests {
     /// CI runs this test: if it fails, the `Lease` layout changed. Only update
     /// `LEASE_XDR_LEN` after confirming the change is intentional and after
     /// migrating any persisted data / updating `docs/CONTRACTS.md`.
-    const LEASE_XDR_LEN: u32 = 0;
+    const LEASE_XDR_LEN: u32 = 196;
 
     #[test]
     fn lease_xdr_encoding_size_is_stable() {
@@ -1365,6 +1374,7 @@ mod tests {
             .events()
             .all()
             .filter_by_contract(&client.address)
+            .events()
             .is_empty());
     }
 
@@ -1374,7 +1384,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &soroban_sdk::format!(&env, "r{}", i));
+            let rid = String::from_str(&env, &std::format!("r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1388,7 +1398,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let mut requests: soroban_sdk::Vec<(String, Address, u32)> = soroban_sdk::Vec::new(&env);
         for i in 0..=MAX_BATCH_SIZE {
-            let rid = String::from_str(&env, &soroban_sdk::format!(&env, "r{}", i));
+            let rid = String::from_str(&env, &std::format!("r{}", i));
             let buyer = Address::generate(&env);
             requests.push_back((rid, buyer, 100u32));
         }
@@ -1426,15 +1436,8 @@ mod tests {
 
         // No grant events should have been emitted for the batch.
         let all_events = env.events().all().filter_by_contract(&client.address);
-        for event in all_events.iter() {
-            // topics is a Vec<Val>; check the first topic symbol is not "grant"
-            let topics: soroban_sdk::Vec<soroban_sdk::Val> = event.1;
-            if !topics.is_empty() {
-                let first: soroban_sdk::Val = topics.get_unchecked(0);
-                let grant_sym: soroban_sdk::Val =
-                    soroban_sdk::symbol_short!("grant").into_val(&env);
-                assert_ne!(first, grant_sym, "unexpected grant event emitted");
-            }
+        for event in all_events.events() {
+            assert_ne!(super::event_name(event), b"grant");
         }
     }
 
@@ -1483,7 +1486,7 @@ mod tests {
     /// Cancelling when there is no pending proposal returns `NoPendingProposal`.
     #[test]
     fn cancel_admin_proposal_no_pending_returns_error() {
-        let (env, client, _admin) = setup();
+        let (_env, client, _admin) = setup();
         assert_eq!(
             client.try_cancel_admin_proposal(),
             Err(Ok(Error::NoPendingProposal)),
@@ -1522,14 +1525,9 @@ mod tests {
 
         let all = env.events().all().filter_by_contract(&client.address);
         // The last event must be canceladmin.
-        let last = all.last_unchecked();
-        let topics: soroban_sdk::Vec<soroban_sdk::Val> = last.1;
-        let expected_topic: soroban_sdk::Val =
-            soroban_sdk::Symbol::new(&env, "canceladmin").into_val(&env);
         assert_eq!(
-            topics.get_unchecked(0),
-            expected_topic,
-            "expected canceladmin event topic"
+            super::event_name(all.events().last().unwrap()),
+            b"canceladmin"
         );
     }
 
@@ -1612,10 +1610,7 @@ mod tests {
         assert_eq!(client.pending_admin(), Some(c.clone()));
 
         // B can no longer accept.
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NotPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NotPendingAdmin)),);
 
         // C can accept.
         client.accept_admin(&c);
@@ -1632,10 +1627,7 @@ mod tests {
         client.cancel_admin_proposal();
 
         assert_eq!(client.pending_admin(), None);
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NoPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NoPendingAdmin)),);
     }
 
     /// B accepts the proposal and becomes admin; A is no longer admin.
@@ -1682,10 +1674,7 @@ mod tests {
         let (env, client, _admin) = setup();
         let b = Address::generate(&env);
 
-        assert_eq!(
-            client.try_accept_admin(&b),
-            Err(Ok(Error::NoPendingAdmin)),
-        );
+        assert_eq!(client.try_accept_admin(&b), Err(Ok(Error::NoPendingAdmin)),);
         assert_eq!(
             client.try_cancel_admin_proposal(),
             Err(Ok(Error::NoPendingProposal)),
@@ -1714,7 +1703,7 @@ mod tests {
     /// Proposing the current admin is rejected.
     #[test]
     fn propose_admin_to_current_admin_is_rejected() {
-        let (env, client, admin) = setup();
+        let (_env, client, admin) = setup();
         assert_eq!(
             client.try_propose_admin(&admin),
             Err(Ok(Error::AlreadyAdmin)),
@@ -1750,12 +1739,24 @@ mod tests {
 
         // Verify the proposeadmin event topics for the replacement.
         let all = env.events().all().filter_by_contract(&client.address);
-        let last = all.last_unchecked();
-        let topics: soroban_sdk::Vec<soroban_sdk::Val> = last.1;
-        let expected_topic: soroban_sdk::Val =
-            soroban_sdk::Symbol::new(&env, "proposeadmin").into_val(&env);
-        assert_eq!(topics.get_unchecked(0), expected_topic);
+        assert_eq!(
+            super::event_name(all.events().last().unwrap()),
+            b"proposeadmin"
+        );
     }
 }
 #[cfg(test)]
 mod expiry_props;
+
+#[cfg(test)]
+extern crate std;
+
+#[cfg(test)]
+fn event_name(event: &soroban_sdk::xdr::ContractEvent) -> &[u8] {
+    use soroban_sdk::xdr::{ContractEventBody, ScVal};
+    let ContractEventBody::V0(body) = &event.body;
+    match body.topics.first() {
+        Some(ScVal::Symbol(symbol)) => symbol.0.as_slice(),
+        _ => &[],
+    }
+}

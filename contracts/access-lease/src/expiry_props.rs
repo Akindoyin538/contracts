@@ -16,9 +16,10 @@
 //!   `expires_at`.
 use super::*;
 use proptest::prelude::*;
+use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, Env, String, Symbol, TryIntoVal,
+    Address, Env, String, Symbol,
 };
 
 /// Ledgers entries stay live for in these tests, so advancing time never
@@ -55,12 +56,11 @@ fn set_ledger(env: &Env, seq: u32) {
 fn emitted_event_names(env: &Env) -> std::vec::Vec<Symbol> {
     env.events()
         .all()
+        .events()
         .iter()
-        .filter_map(|(_, topics, _)| {
-            topics
-                .get(0)
-                .and_then(|t| t.try_into_val(env).ok())
-        })
+        .filter_map(|event| std::str::from_utf8(event_name(event)).ok())
+        .filter(|name| !name.is_empty())
+        .map(|name| Symbol::new(env, name))
         .collect()
 }
 

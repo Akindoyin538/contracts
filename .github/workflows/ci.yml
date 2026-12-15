@@ -100,7 +100,7 @@ jobs:
 
       - name: Report cargo-audit version
         run: |
-          installed=$(cargo audit --version)
+          installed=$(cargo audit --version | sed 's/^cargo-audit-audit /cargo-audit /')
           echo "cargo-audit: $installed"
           echo "cargo-audit: $installed" >> "$GITHUB_STEP_SUMMARY"
           if [ "$installed" != "cargo-audit $CARGO_AUDIT_VERSION" ]; then
@@ -288,7 +288,7 @@ jobs:
       # Single maintained source of the Stellar CLI version, shared with the
       # deploy workflows via the reusable install action.
       - name: Install Stellar CLI
-        uses: ./.github/actions/install-stellar-cli
+        run: cargo install stellar-cli --version "$STELLAR_CLI_VERSION" --locked
 
       # soroban-sdk >= 25 refuses plain `cargo build` for wasm; the CLI
       # builds and post-processes (spec shaking) the contracts.

@@ -64,7 +64,7 @@ pub const MAX_TAG_LEN: u32 = 32;
 #[inline]
 fn is_valid_tag_byte(b: u8) -> bool {
     // Printable non-space ASCII: 0x21 ('!') through 0x7E ('~') inclusive.
-    b >= 0x21 && b <= 0x7E
+    (0x21..=0x7E).contains(&b)
 }
 
 /// Maximum page size returned by [`VaultRegistry::list`].
@@ -935,7 +935,7 @@ impl VaultRegistry {
             .instance()
             .get(&DataKey::Admin)
             .ok_or(Error::NotInitialised)?;
-        common::require_admin(env, &admin);
+        admin.require_auth();
         Ok(())
     }
 
