@@ -16,7 +16,7 @@ repository = "https://github.com/SynapsVault/contracts"
 [workspace.metadata.build]
 # Consumed by .github/workflows/ci.yml to emit the build manifest
 # (commit, toolchain, SDK, and CLI versions) alongside the WASM files.
-sdk = "soroban-sdk 29.0.0"
+sdk = "soroban-sdk 30.0.0"
 cli = "stellar-cli"
 
 [workspace.dependencies]

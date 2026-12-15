@@ -30,7 +30,7 @@ env:
   # Pinned cargo-audit version. Bump deliberately (see the audit job's
   # "Report cargo-audit version" step) so audit behavior only changes when
   # this file changes, not on every scheduled run.
-  CARGO_AUDIT_VERSION: "0.21.1"
+  CARGO_AUDIT_VERSION: "0.23.0"
   # Pinned stable compiler. Must match rust-toolchain.toml and be >= MSRV.
   # To update: bump here, in rust-toolchain.toml, and confirm CI passes.
   RUST_STABLE_VERSION: "1.100.0"
@@ -112,7 +112,7 @@ jobs:
         run: cargo audit --file Cargo.lock
 
   msrv:
-    name: MSRV check (${{ env.MSRV }})
+    name: MSRV check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
