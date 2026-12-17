@@ -76,7 +76,7 @@ def check_deployment_manifest() -> list[str]:
             errors.append(f"manifest: {key}: malformed contract ID {value!r}")
     network = values.get("network", "")
     if network and not NETWORK.match(network):
-        errors.append(f"manifest: NETWORK: unsupported value {network!r}")
+        errors.append(f"manifest: network: unsupported value {network!r}")
     for key in VERSIONS:
         version = values.get(key, "")
         if version and not VERSION.fullmatch(version):
@@ -89,7 +89,10 @@ def check_deployment_manifest() -> list[str]:
                 raise ValueError
             datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ")
         except ValueError:
-            errors.append(f"manifest: deployed_at: malformed ISO-8601 UTC {timestamp!r}")
+            errors.append(
+                f"manifest: {MANIFEST.relative_to(ROOT)}: deployed_at: "
+                f"malformed ISO-8601 UTC {timestamp!r}"
+            )
     return errors
 
 
