@@ -37,7 +37,7 @@ def check_error_tables() -> list[str]:
             continue
         enum = ENUM.search(source)
         section = re.search(rf"^## {re.escape(slug)}\s*$([\s\S]*?)(?=^## |\Z)", docs, re.MULTILINE)
-        table = re.search(r"^### Errors\s*$([\s\S]*?)(?=^### |\Z)", section.group(1), re.MULTILINE) if section else None
+        table = re.search(r"^###[ \t]+Errors[ \t]*$([\s\S]*?)(?=^#{1,6}[ \t]+\S|\Z)", section.group(1), re.MULTILINE) if section else None
         if not enum or not table:
             errors.append(f"{slug}: missing Error enum or documentation table")
             continue
