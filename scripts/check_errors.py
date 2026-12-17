@@ -21,8 +21,8 @@ VERSIONS = tuple(f"{key}_version" for key in REQUIRED_IDS)
 REQUIRED_FIELDS = REQUIRED_IDS + VERSIONS + ("network", "deployed_at")
 CONTRACT_ID = re.compile(r"^C[A-Z2-7]{55}$")
 NETWORK = re.compile(r"^(testnet|mainnet|futurenet)$")
-VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$", re.ASCII)
+TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
 def check_error_tables() -> list[str]:
