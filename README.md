@@ -3,7 +3,7 @@
   <p><strong>Soroban smart contracts on the Stellar network</strong></p>
   <p>
     <a href="https://github.com/SynapsVault/contracts/actions"><img src="https://github.com/SynapsVault/contracts/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-    <img src="https://img.shields.io/badge/soroban--sdk-v28-7D00FF" alt="soroban-sdk v28">
+    <img src="https://img.shields.io/badge/soroban--sdk-v30-7D00FF" alt="soroban-sdk v30">
     <img src="https://img.shields.io/badge/Rust-1.91%2B-orange" alt="Rust">
     <img src="https://img.shields.io/badge/network-Stellar-blue" alt="Stellar">
     <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
@@ -32,10 +32,17 @@ Only the registered creator can mutate their resource (`require_auth`). Ownershi
 | `accept_transfer(id, new_creator)` | New creator | Accept proposed transfer (step 2 of 2) |
 | `cancel_transfer(id)` | Creator | Cancel a pending transfer |
 | `get` / `get_owner` / `exists` / `count` | None | Reads |
-| `list(start, limit)` | None | Paginated, max 20 per page |
+| `list(start, limit, creator, tag)` | None | Paginated, max 20 per page; optional creator/tag filters |
 | `upgrade(new_wasm_hash)` | Admin | Upgrade WASM |
 
 See [`docs/CONTRACTS.md`](docs/CONTRACTS.md#vault-registry) for the full interface reference.
+
+To request an unfiltered page, pass `None` for both filter arguments:
+
+```bash
+stellar contract invoke --id <C_REGISTRY_ID> --network testnet \
+  -- list --start 0 --limit 20 --creator null --tag null
+```
 
 ### `access-lease` ⭐
 
@@ -108,7 +115,7 @@ stellar contract build
 # Output: target/wasm32v1-none/release/*.wasm
 ```
 
-> `soroban-sdk` 28 only builds contract WASM through `stellar contract build` (stellar-cli v25.2+), which targets `wasm32v1-none` and strips unused `contract-spec` entries. Plain `cargo build --target ...` fails on purpose.
+> `soroban-sdk` 30 only builds contract WASM through `stellar contract build` (stellar-cli v25.2+), which targets `wasm32v1-none` and strips unused `contract-spec` entries. Plain `cargo build --target ...` fails on purpose.
 
 ## Deploy to Stellar testnet
 
@@ -190,6 +197,12 @@ sha256sum --check checksums.sha256
 ```
 
 A line reading `OK` per binary means the bytes match what CI built. Any `FAILED` line means the file was corrupted or tampered with — do not deploy it. To inspect a single hash:
+
+```bash
+sha256sum target/wasm32v1-none/release/vault_registry.wasm
+# macOS (no sha256sum by default):
+# shasum -a 256 target/wasm32v1-none/release/vault_registry.wasm
+```
 
 ## Repo siblings
 

@@ -72,6 +72,27 @@ def test_reusable_workflow_job_passes(tmp_path):
     assert errors == [], f"unexpected errors: {errors}"
 
 
+def test_reusable_job_with_empty_steps_fails(tmp_path):
+    """A reusable job declaring an empty steps key must be rejected."""
+    _write(
+        tmp_path,
+        "ci.yml",
+        """\
+        name: CI
+        on: push
+        jobs:
+          bad:
+            uses: org/repo/.github/workflows/other.yml@main
+            steps: []
+        """,
+    )
+    errors = lint_workflows.lint(tmp_path)
+    assert errors, "expected an error for a reusable job with steps: []"
+    assert any("bad" in e for e in errors), (
+        f"error should name the offending job; got: {errors}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Fixtures: incomplete jobs fail
 # ---------------------------------------------------------------------------

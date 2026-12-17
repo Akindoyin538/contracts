@@ -50,13 +50,14 @@ def _lint_file(path: Path) -> list[str]:
             continue
 
         has_steps = isinstance(job.get("steps"), list) and len(job["steps"]) > 0
+        has_steps_key = "steps" in job
         has_runner = "runs-on" in job
         has_uses = "uses" in job  # reusable workflow reference
 
         if has_uses:
             # A reusable-workflow job needs only `uses`; runner and steps are
             # not permitted alongside it.
-            if has_runner or has_steps:
+            if has_runner or has_steps_key:
                 errors.append(
                     f"{path.name}: job `{job_id}` mixes `uses` with "
                     f"`runs-on`/`steps` (not allowed for reusable workflows)"
