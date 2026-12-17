@@ -286,11 +286,14 @@ jobs:
             echo "::notice::${PKG} verified (admin + version)"
           done
 
-      - name: Write deployed contract IDs
+      - name: Write mainnet deployment manifest
         run: |
           set -euo pipefail
           mkdir -p deployed
-          : > deployed/contract-ids.env
+          MANIFEST="deployed/mainnet-contract-ids.env"
+          : > "$MANIFEST"
+          echo "network=${NETWORK}" >> "$MANIFEST"
+          echo "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$MANIFEST"
           for PKG in vault_registry access_lease subscription; do
             VAR=$(echo "$PKG" | tr '[:lower:]' '[:upper:]')
             CHECKPOINT="deployed/checkpoints/${PKG}.env"
@@ -303,9 +306,16 @@ jobs:
               echo "::error::No contract ID recorded for ${PKG}"
               exit 1
             fi
-            echo "${VAR}=${CONTRACT_ID}" >> deployed/contract-ids.env
+            EXPECTED_VERSION=$(cargo metadata --no-deps --format-version 1 \
+              | jq -r --arg pkg "$(echo "$PKG" | tr '_' '-')" '.packages[] | select(.name == $pkg) | .version')
+            if [ -z "$EXPECTED_VERSION" ] || [ "$EXPECTED_VERSION" = "null" ]; then
+              echo "::error::Unable to determine version for ${PKG}"
+              exit 1
+            fi
+            echo "${VAR}=${CONTRACT_ID}" >> "$MANIFEST"
+            echo "${VAR}_version=${EXPECTED_VERSION}" >> "$MANIFEST"
           done
-          cat deployed/contract-ids.env
+          cat "$MANIFEST"
 
       - name: Upload checkpoint artifact
         if: always()
@@ -315,3 +325,12 @@ jobs:
           path: deployed/checkpoints/*.env
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Upload mainnet manifest artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mainnet-deployment-manifest
+          path: deployed/mainnet-contract-ids.env
+          if-no-files-found: warn
+          retention-days: 90

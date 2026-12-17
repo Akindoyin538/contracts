@@ -1,0 +1,111 @@
+name: 'Install Stellar CLI'
+description: 'Installs a pinned version of the Stellar CLI and adds it to PATH'
+
+inputs:
+  version:
+    description: 'Stellar CLI version to install (defaults to STELLAR_CLI_VERSION env var)'
+    required: false
+    default: ''
+  install-dir:
+    description: 'Directory to install the stellar binary into'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Stellar CLI
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_INSTALL_DIR: ${{ inputs.install-dir }}
+      run: |
+        set -euo pipefail
+
+        VERSION="${INPUT_VERSION:-${STELLAR_CLI_VERSION:-}}"
+        if [ -z "${VERSION}" ]; then
+          echo "::error::Stellar CLI version is not set. Provide the 'version' input or set STELLAR_CLI_VERSION."
+          exit 1
+        fi
+
+        # Normalize version (strip leading 'v' if present)
+        VERSION="${VERSION#v}"
+
+        INSTALL_DIR="${INPUT_INSTALL_DIR:-${RUNNER_TOOL_CACHE:-$HOME/.local}/stellar-cli/${VERSION}}"
+        mkdir -p "${INSTALL_DIR}"
+
+        OS="$(uname -s)"
+        ARCH="$(uname -m)"
+
+        case "${OS}" in
+          Linux)
+            case "${ARCH}" in
+              x86_64|amd64) TARGET="x86_64-unknown-linux-gnu" ;;
+              aarch64|arm64) TARGET="aarch64-unknown-linux-gnu" ;;
+              *)
+                echo "::error::Unsupported Linux architecture: ${ARCH}"
+                exit 1
+                ;;
+            esac
+            ;;
+          Darwin)
+            case "${ARCH}" in
+              x86_64|amd64) TARGET="x86_64-apple-darwin" ;;
+              aarch64|arm64) TARGET="aarch64-apple-darwin" ;;
+              *)
+                echo "::error::Unsupported macOS architecture: ${ARCH}"
+                exit 1
+                ;;
+            esac
+            ;;
+          *)
+            echo "::error::Unsupported operating system: ${OS}"
+            exit 1
+            ;;
+        esac
+
+        ARCHIVE="stellar-cli-${VERSION}-${TARGET}.tar.gz"
+        BASE_URL="https://github.com/stellar/stellar-cli/releases/download/v${VERSION}"
+        ARCHIVE_URL="${BASE_URL}/${ARCHIVE}"
+        CHECKSUM_URL="${ARCHIVE_URL}.sha256"
+
+        TMP_DIR="$(mktemp -d)"
+        trap 'rm -rf "${TMP_DIR}"' EXIT
+
+        echo "Downloading ${ARCHIVE_URL}"
+        curl -fsSL --retry 3 --retry-delay 2 -o "${TMP_DIR}/${ARCHIVE}" "${ARCHIVE_URL}"
+
+        echo "Downloading checksum ${CHECKSUM_URL}"
+        curl -fsSL --retry 3 --retry-delay 2 -o "${TMP_DIR}/${ARCHIVE}.sha256" "${CHECKSUM_URL}"
+
+        echo "Verifying checksum"
+        (
+          cd "${TMP_DIR}"
+          # The checksum file may contain just the hash or "<hash>  <filename>"
+          EXPECTED="$(awk '{print $1}' "${ARCHIVE}.sha256")"
+          ACTUAL="$(sha256sum "${ARCHIVE}" | awk '{print $1}')"
+          if [ "${EXPECTED}" != "${ACTUAL}" ]; then
+            echo "::error::Checksum mismatch for ${ARCHIVE}: expected ${EXPECTED}, got ${ACTUAL}"
+            exit 1
+          fi
+        )
+
+        echo "Extracting ${ARCHIVE}"
+        tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}"
+
+        BIN_PATH="$(find "${TMP_DIR}" -type f -name stellar -perm -u+x | head -n 1 || true)"
+        if [ -z "${BIN_PATH}" ]; then
+          BIN_PATH="$(find "${TMP_DIR}" -type f -name stellar | head -n 1 || true)"
+        fi
+        if [ -z "${BIN_PATH}" ]; then
+          echo "::error::Could not locate the 'stellar' binary in the extracted archive"
+          exit 1
+        fi
+
+        install -m 0755 "${BIN_PATH}" "${INSTALL_DIR}/stellar"
+
+        echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
+        export PATH="${INSTALL_DIR}:${PATH}"
+
+        echo "Installed Stellar CLI:"
+        "${INSTALL_DIR}/stellar" --version

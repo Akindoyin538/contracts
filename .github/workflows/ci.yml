@@ -286,13 +286,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Install verified Stellar CLI
-        run: |
-          curl --fail --silent --show-error --location "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$RUNNER_TEMP/stellar.tar.gz"
-          echo "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f  $RUNNER_TEMP/stellar.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/stellar.tar.gz" -C "$RUNNER_TEMP" stellar
-          export PATH="$RUNNER_TEMP:$PATH"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          stellar --version
+        uses: ./.github/actions/install-stellar-cli
+        with:
+          version: ${{ env.STELLAR_CLI_VERSION }}
 
       # soroban-sdk >= 25 refuses plain `cargo build` for wasm; the CLI
       # builds and post-processes (spec shaking) the contracts.
