@@ -24,12 +24,28 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects duplicate mapping keys instead of overwriting."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+            if isinstance(key, (str, int, float, bool)) or key is None:
+                if key in seen:
+                    raise yaml.YAMLError(
+                        f"duplicate key `{key}` at line {key_node.start_mark.line + 1}"
+                    )
+                seen.add(key)
+        return super().construct_mapping(node, deep)
+
+
 def _lint_file(path: Path) -> list[str]:
     """Return a list of error strings for a single workflow file."""
     errors: list[str] = []
 
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as exc:
         return [f"{path.name}: YAML parse error: {exc}"]
 
@@ -51,8 +67,13 @@ def _lint_file(path: Path) -> list[str]:
 
         has_steps = isinstance(job.get("steps"), list) and len(job["steps"]) > 0
         has_steps_key = "steps" in job
-        has_runner = "runs-on" in job
-        has_uses = "uses" in job  # reusable workflow reference
+        has_runner = job.get("runs-on") not in (None, "", [], {})
+        has_uses = job.get("uses") not in (None, "")  # reusable workflow reference
+        for field in ("runs-on", "uses"):
+            if field in job and not (has_runner if field == "runs-on" else has_uses):
+                errors.append(
+                    f"{path.name}: job `{job_id}` has a null or empty `{field}` value"
+                )
 
         if has_uses:
             # A reusable-workflow job needs only `uses`; runner and steps are
