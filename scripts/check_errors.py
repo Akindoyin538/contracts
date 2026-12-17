@@ -62,6 +62,9 @@ def check_deployment_manifest() -> list[str]:
             errors.append(f"manifest: line {lineno}: expected KEY=VALUE, got {line!r}")
             continue
         key, value = (part.strip() for part in line.split("=", 1))
+        if not key:
+            errors.append(f"manifest: line {lineno}: empty key in {line!r}")
+            continue
         if key in values:
             errors.append(f"manifest: line {lineno}: duplicate key {key}")
         values[key] = value
