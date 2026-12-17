@@ -29,7 +29,12 @@ def check_error_tables() -> list[str]:
     docs = (ROOT / "docs" / "CONTRACTS.md").read_text(encoding="utf-8")
     errors = []
     for slug in CONTRACTS:
-        source = (ROOT / "contracts" / slug / "src" / "lib.rs").read_text(encoding="utf-8")
+        source_path = ROOT / "contracts" / slug / "src" / "lib.rs"
+        try:
+            source = source_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            errors.append(f"{slug}: cannot read contract source {source_path.relative_to(ROOT)}: {exc.strerror or exc}")
+            continue
         enum = ENUM.search(source)
         section = re.search(rf"^## {re.escape(slug)}\s*$([\s\S]*?)(?=^## |\Z)", docs, re.MULTILINE)
         table = re.search(r"^### Errors\s*$([\s\S]*?)(?=^### |\Z)", section.group(1), re.MULTILINE) if section else None
