@@ -227,11 +227,23 @@ jobs:
                   echo "::notice::${PKG} already initialized; skipping init"
                 else
                   # Deployed but not initialized: resume at the init step only.
-                  stellar contract invoke \
+                  # An interrupted run may have initialized on-chain before the
+                  # checkpoint was updated; read the admin back first and skip
+                  # init (which would be rejected) if it already matches.
+                  EXISTING_ADMIN=$(stellar contract invoke \
                     --id "$ID" \
                     --source-account "$DEPLOYER_SECRET" \
                     --network "$NETWORK" \
-                    -- init --admin "$ADMIN_PUBLIC"
+                    -- admin 2>/dev/null | tr -d '"' | tr -d '[:space:]' || true)
+                  if [ "$EXISTING_ADMIN" = "$ADMIN_PUBLIC" ]; then
+                    echo "::notice::${PKG} already initialized on-chain; recording checkpoint without re-running init"
+                  else
+                    stellar contract invoke \
+                      --id "$ID" \
+                      --source-account "$DEPLOYER_SECRET" \
+                      --network "$NETWORK" \
+                      -- init --admin "$ADMIN_PUBLIC"
+                  fi
                   {
                     echo "CONTRACT_ID=${ID}"
                     echo "PACKAGE=${PKG}"
