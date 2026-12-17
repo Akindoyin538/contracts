@@ -95,6 +95,9 @@ must not be deployed. To inspect a single digest manually:
 sha256sum vault_registry.wasm
 ```
 
+The manifest filename is always `SHA256SUMS` (no extension) in both the CI
+artifact and the documentation.
+
 ## Adding a new contract
 
 1. `mkdir -p contracts/my-contract/src`

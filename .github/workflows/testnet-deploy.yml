@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint:
-        description: "Optional checkpoint (JSON) of completed deployment operations to resume from"
+        description: 'Optional checkpoint as inline JSON of completed deployment operations to resume from, e.g. {"completed": ["<operation>", ...]}'
         required: false
         default: ""
         type: string

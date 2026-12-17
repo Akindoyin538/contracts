@@ -175,18 +175,18 @@ stellar contract invoke --id <C_LEASE_ID> \
 PR / push to dev, main ──► fmt + clippy (-D warnings) + rustdoc (-D warnings)
                            tests (all contracts) + gas report
                            WASM build + SHA-256 checksum manifest
-                           artifact upload (wasm + checksums.sha256)
+                           artifact upload (wasm + SHA256SUMS)
 ```
 
 ### Verifying downloaded WASM artifacts
 
-Every CI run uploads the three contract binaries (`vault_registry.wasm`, `access_lease.wasm`, `subscription.wasm`) together with a `checksums.sha256` manifest that ties each filename to the SHA-256 of its bytes. After downloading and extracting the artifact, verify it before deploying:
+Every CI run uploads the three contract binaries (`vault_registry.wasm`, `access_lease.wasm`, `subscription.wasm`) together with a `SHA256SUMS` manifest that ties each filename to the SHA-256 of its bytes. After downloading and extracting the artifact, verify it before deploying:
 
 ```bash
-# From the directory containing the .wasm files and checksums.sha256
-sha256sum --check checksums.sha256
+# From the directory containing the .wasm files and SHA256SUMS
+sha256sum --check SHA256SUMS
 # macOS (no sha256sum by default):
-# shasum -a 256 --check checksums.sha256
+# shasum -a 256 --check SHA256SUMS
 ```
 
 A line reading `OK` per binary means the bytes match what CI built. Any `FAILED` line means the file was corrupted or tampered with — do not deploy it. To inspect a single hash:

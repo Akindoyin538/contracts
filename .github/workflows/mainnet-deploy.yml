@@ -274,7 +274,7 @@ jobs:
               --id "$ID" \
               --source-account "$DEPLOYER_SECRET" \
               --network "$NETWORK" \
-              -- version 2>/dev/null | tr -d '"' | tr -d '[:space:]')
+              -- get_version 2>/dev/null | tr -d '"' | tr -d '[:space:]')
             if [ "$ACTUAL_ADMIN" != "$ADMIN_PUBLIC" ]; then
               echo "::error::${PKG} admin mismatch: expected '$ADMIN_PUBLIC', got '$ACTUAL_ADMIN'"
               exit 1
