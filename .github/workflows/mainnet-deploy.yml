@@ -208,6 +208,7 @@ jobs:
             CHECKPOINT="deployed/checkpoints/${PKG}.env"
             CONTRACT_ID=""
             DEPLOY_STATUS=""
+            DEPLOYED_AT=""
             if [ -f "$CHECKPOINT" ]; then
               # shellcheck disable=SC1090
               . "$CHECKPOINT"
@@ -235,7 +236,8 @@ jobs:
                     echo "CONTRACT_ID=${ID}"
                     echo "PACKAGE=${PKG}"
                     echo "DEPLOY_STATUS=initialized"
-                    echo "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                    echo "DEPLOYED_AT=${DEPLOYED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+                    echo "INITIALIZED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
                   } > "$CHECKPOINT"
                 fi
               else
@@ -248,11 +250,12 @@ jobs:
                 --source-account "$DEPLOYER_SECRET" \
                 --network "$NETWORK")
               echo "::notice::${PKG}=${ID}"
+              DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
               {
                 echo "CONTRACT_ID=${ID}"
                 echo "PACKAGE=${PKG}"
                 echo "DEPLOY_STATUS=deployed"
-                echo "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                echo "DEPLOYED_AT=${DEPLOYED_AT}"
               } > "$CHECKPOINT"
               stellar contract invoke \
                 --id "$ID" \
@@ -263,7 +266,8 @@ jobs:
                 echo "CONTRACT_ID=${ID}"
                 echo "PACKAGE=${PKG}"
                 echo "DEPLOY_STATUS=initialized"
-                echo "DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                echo "DEPLOYED_AT=${DEPLOYED_AT}"
+                echo "INITIALIZED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
               } > "$CHECKPOINT"
             fi
             # Post-init readback: verify on-chain admin and stored version match intent.
