@@ -123,21 +123,18 @@ jobs:
           if [ -f deployed/contract-ids.env ]; then
             echo "Found existing deployments:"
             cat deployed/contract-ids.env
-            echo "has_existing=true" >> "$GITHUB_OUTPUT"
           else
             echo "No existing deployments found."
-            echo "has_existing=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Deploy (resumable)
         env:
           CHECKPOINT: ${{ inputs.checkpoint }}
           RESUME: ${{ inputs.resume }}
-          HAS_EXISTING: ${{ steps.existing.outputs.has_existing }}
         run: |
           set -euo pipefail
           args=()
-          if [ "$RESUME" = "true" ] || [ "$HAS_EXISTING" = "true" ]; then
+          if [ "$RESUME" = "true" ]; then
             args+=(--resume)
           fi
           if [ -n "$CHECKPOINT" ]; then
