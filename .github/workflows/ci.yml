@@ -334,6 +334,41 @@ jobs:
             exit 1
           fi
 
+      - name: Generate checksum and build metadata manifests
+        run: |
+          set -euo pipefail
+          wasm_dir="target/wasm32v1-none/release"
+          checksum_file="checksums.sha256"
+          metadata_file="build-metadata.txt"
+
+          # SHA-256 manifest covering the three contract binaries. Filenames are
+          # recorded relative to the artifact root so `sha256sum -c` works after
+          # extracting the artifact.
+          (
+            cd "$wasm_dir"
+            sha256sum access_lease.wasm subscription.wasm vault_registry.wasm > "$checksum_file"
+          )
+          mv "$wasm_dir/$checksum_file" "$checksum_file"
+
+          rust_version="$(rustc --version)"
+          sdk_version="$(cargo tree --locked --package vault-registry --depth 1 2>/dev/null | grep -E 'soroban-sdk v' | head -n1 | sed -E 's/.*soroban-sdk v([^ ]+).*/\1/' || true)"
+          if [ -z "$sdk_version" ]; then
+            sdk_version="$(grep -A1 '^name = "soroban-sdk"$' Cargo.lock | grep '^version' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          fi
+          cli_version="$(stellar --version | head -n1)"
+
+          {
+            echo "commit_sha: ${GITHUB_SHA}"
+            echo "rust_version: ${rust_version}"
+            echo "soroban_sdk_version: ${sdk_version}"
+            echo "stellar_cli_version: ${cli_version}"
+          } > "$metadata_file"
+
+          echo "--- $checksum_file ---"
+          cat "$checksum_file"
+          echo "--- $metadata_file ---"
+          cat "$metadata_file"
+
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -342,4 +377,6 @@ jobs:
             target/wasm32v1-none/release/access_lease.wasm
             target/wasm32v1-none/release/subscription.wasm
             target/wasm32v1-none/release/vault_registry.wasm
+            checksums.sha256
+            build-metadata.txt
           if-no-files-found: error
