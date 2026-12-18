@@ -308,8 +308,13 @@ impl VaultRegistry {
     /// when `init` has not been called:
     ///
     /// - [`upgrade`](VaultRegistry::upgrade) — replace the contract WASM.
+    /// - [`migrate`](VaultRegistry::migrate) — refresh the stored version
+    ///   after an upgrade.
     /// - [`retire_resource`](VaultRegistry::retire_resource) — permanently
     ///   retire a resource.
+    ///
+    /// [`admin`](VaultRegistry::admin) reads the admin slot and likewise fails
+    /// with [`Error::NotInitialised`] before `init`, but it is not gated.
     ///
     /// The remaining entrypoints (`register`, `set_price`, `update_metadata`,
     /// `set_tags`, `set_listed`, `delist`, `propose_transfer`,
