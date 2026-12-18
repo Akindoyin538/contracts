@@ -565,10 +565,14 @@ impl VaultRegistry {
     /// # Errors
     /// - [`Error::InvalidResourceId`] if `id` is empty or exceeds [`MAX_RESOURCE_ID_LEN`].
     /// - [`Error::NotFound`] if no resource exists with `id`.
+    /// - [`Error::ResourceRetired`] if the resource has been retired.
     pub fn propose_transfer(env: Env, id: String, new_creator: Address) -> Result<(), Error> {
         Self::validate_resource_id(&id)?;
         let resource = Self::load(&env, &id)?;
         resource.creator.require_auth();
+        if resource.retired {
+            return Err(Error::ResourceRetired);
+        }
         // #78: no-op when proposed owner is already the current creator.
         if resource.creator == new_creator {
             return Ok(());
@@ -593,11 +597,16 @@ impl VaultRegistry {
     /// # Errors
     /// - [`Error::InvalidResourceId`] if `id` is empty or exceeds [`MAX_RESOURCE_ID_LEN`].
     /// - [`Error::NotFound`] if no resource exists with `id`.
+    /// - [`Error::ResourceRetired`] if the resource has been retired, even if a
+    ///   proposal was made before retirement.
     /// - [`Error::NoPendingTransfer`] if no proposal exists for `id`.
     /// - [`Error::NotPendingOwner`] if the caller is not the proposed new owner.
     pub fn accept_transfer(env: Env, id: String, new_creator: Address) -> Result<(), Error> {
         Self::validate_resource_id(&id)?;
         let mut resource = Self::load(&env, &id)?;
+        if resource.retired {
+            return Err(Error::ResourceRetired);
+        }
         let pending_key = DataKey::PendingOwner(id.clone());
         let pending: Address = env
             .storage()
