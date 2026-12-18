@@ -135,10 +135,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p deployed/checkpoints
+          RESTORE_DIR=$(mktemp -d)
           gh run download "$RESUME_RUN_ID" \
             --repo "${{ github.repository }}" \
-            --name mainnet-deploy-checkpoint \
-            --dir deployed/checkpoints
+            --pattern 'mainnet-deploy-checkpoint*' \
+            --dir "$RESTORE_DIR"
+          find "$RESTORE_DIR" -name '*.env' -exec cp {} deployed/checkpoints/ \;
           echo "Restored checkpoint from run $RESUME_RUN_ID:"
           cat deployed/checkpoints/*.env 2>/dev/null || true
 
@@ -307,6 +309,41 @@ jobs:
             fi
             echo "::notice::${PKG} verified (admin + version)"
           done
+      - name: Deploy + init vault_registry
+        run: bash scripts/mainnet-deploy-contract.sh vault_registry
+
+      - name: Upload checkpoint artifact (vault_registry)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mainnet-deploy-checkpoint-vault_registry
+          path: deployed/checkpoints/*.env
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Deploy + init access_lease
+        run: bash scripts/mainnet-deploy-contract.sh access_lease
+
+      - name: Upload checkpoint artifact (access_lease)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mainnet-deploy-checkpoint-access_lease
+          path: deployed/checkpoints/*.env
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Deploy + init subscription
+        run: bash scripts/mainnet-deploy-contract.sh subscription
+
+      - name: Upload checkpoint artifact (subscription)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mainnet-deploy-checkpoint-subscription
+          path: deployed/checkpoints/*.env
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Write mainnet deployment manifest
         run: |
@@ -338,15 +375,6 @@ jobs:
             echo "${VAR}_version=${EXPECTED_VERSION}" >> "$MANIFEST"
           done
           cat "$MANIFEST"
-
-      - name: Upload checkpoint artifact
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mainnet-deploy-checkpoint
-          path: deployed/checkpoints/*.env
-          if-no-files-found: warn
-          retention-days: 30
 
       - name: Upload mainnet manifest artifact
         if: always()
