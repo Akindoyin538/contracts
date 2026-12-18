@@ -245,7 +245,7 @@ impl AccessLease {
     /// instance storage and must be accepted by `pending_admin` via
     /// `accept_admin` to take effect.  Calling `propose_admin` again
     /// overwrites any previous pending proposal, unless the nominee is the same
-    /// as the current pending admin (returns [`Error::AlreadyPendingAdmin`]) or
+    /// as a still-live pending admin (returns [`Error::AlreadyPendingAdmin`]) or
     /// is already the active admin (returns [`Error::AlreadyAdmin`]).
     ///
     /// A deadline of `now + ADMIN_PROPOSAL_TTL_LEDGERS` is recorded with the
@@ -263,13 +263,16 @@ impl AccessLease {
             return Err(Error::AlreadyAdmin);
         }
 
-        // Guard #213: reject a re-nomination of the already-pending admin.
+        // Guard #213: reject a re-nomination of a still-live pending admin.
+        // An expired proposal (past its deadline) may be re-issued.
         if let Some(existing) = env
             .storage()
             .instance()
             .get::<_, PendingAdminProposal>(&DataKey::PendingAdmin)
         {
-            if pending_admin == existing.pending_admin {
+            if pending_admin == existing.pending_admin
+                && env.ledger().sequence() <= existing.deadline
+            {
                 return Err(Error::AlreadyPendingAdmin);
             }
         }
@@ -1722,6 +1725,27 @@ mod tests {
         assert_eq!(
             client.try_propose_admin(&b),
             Err(Ok(Error::AlreadyPendingAdmin)),
+        );
+    }
+
+    /// Re-nominating the same address after its deadline expires issues a
+    /// fresh deadline.
+    #[test]
+    fn propose_admin_same_pending_after_expiry_is_allowed() {
+        let (env, client, _admin) = setup();
+        let b = Address::generate(&env);
+        let now = env.ledger().sequence();
+
+        client.propose_admin(&b);
+        env.ledger()
+            .set_sequence_number(now + ADMIN_PROPOSAL_TTL_LEDGERS + 1);
+
+        client.propose_admin(&b);
+        let proposal = client.pending_admin_proposal().expect("proposal present");
+        assert_eq!(proposal.pending_admin, b);
+        assert_eq!(
+            proposal.deadline,
+            now + ADMIN_PROPOSAL_TTL_LEDGERS + 1 + ADMIN_PROPOSAL_TTL_LEDGERS,
         );
     }
 
