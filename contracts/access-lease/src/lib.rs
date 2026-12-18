@@ -766,7 +766,7 @@ mod tests {
         env.deployer().upload_contract_wasm(UPGRADE_TARGET_WASM)
     }
 
-    fn setup<'a>() -> (Env, AccessLeaseClient<'a>, Address) {
+    fn setup() -> (Env, AccessLeaseClient<'static>, Address) {
         let env = Env::default();
         env.mock_all_auths();
         let id = env.register(AccessLease, ());
