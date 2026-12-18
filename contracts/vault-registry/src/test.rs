@@ -2280,3 +2280,52 @@ fn retire_discovery_event_sequence() {
         "retired resource cannot be re-listed"
     );
 }
+
+// ── #347: retired resources are immutable for ownership transfer ─────────────
+
+/// Retiring a resource blocks owner changes in both directions: a proposal made
+/// before retirement cannot be accepted, and no new proposal can be made.
+/// Both paths return `ResourceRetired`, and the stored owner is unchanged.
+#[test]
+fn retired_resource_rejects_transfer_proposal_and_acceptance() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(VaultRegistry, ());
+    let client = VaultRegistryClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let creator = Address::generate(&env);
+    let prior_owner = Address::generate(&env);
+    let next_owner = Address::generate(&env);
+
+    client.init(&admin);
+    let id = String::from_str(&env, "transfer-retired");
+    client.register(
+        &creator,
+        &id,
+        &100i128,
+        &String::from_str(&env, "m"),
+        &empty_tags(&env),
+    );
+
+    // Prior proposal, made while the resource was still live.
+    client.propose_transfer(&id, &prior_owner);
+
+    client.retire_resource(&id);
+
+    // Accepting the prior proposal after retirement is rejected.
+    assert_eq!(
+        client.try_accept_transfer(&id, &prior_owner),
+        Err(Ok(Error::ResourceRetired)),
+        "pending proposal cannot be accepted after retirement"
+    );
+
+    // A new proposal after retirement is rejected.
+    assert_eq!(
+        client.try_propose_transfer(&id, &next_owner),
+        Err(Ok(Error::ResourceRetired)),
+        "new proposal cannot be made for a retired resource"
+    );
+
+    // Ownership is unchanged.
+    assert_eq!(client.get_owner(&id), creator);
+}

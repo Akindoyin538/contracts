@@ -308,8 +308,13 @@ impl VaultRegistry {
     /// when `init` has not been called:
     ///
     /// - [`upgrade`](VaultRegistry::upgrade) — replace the contract WASM.
+    /// - [`migrate`](VaultRegistry::migrate) — refresh the stored version
+    ///   after an upgrade.
     /// - [`retire_resource`](VaultRegistry::retire_resource) — permanently
     ///   retire a resource.
+    ///
+    /// [`admin`](VaultRegistry::admin) reads the admin slot and likewise fails
+    /// with [`Error::NotInitialised`] before `init`, but it is not gated.
     ///
     /// The remaining entrypoints (`register`, `set_price`, `update_metadata`,
     /// `set_tags`, `set_listed`, `delist`, `propose_transfer`,
@@ -563,10 +568,14 @@ impl VaultRegistry {
     /// # Errors
     /// - [`Error::InvalidResourceId`] if `id` is empty or exceeds [`MAX_RESOURCE_ID_LEN`].
     /// - [`Error::NotFound`] if no resource exists with `id`.
+    /// - [`Error::ResourceRetired`] if the resource has been retired.
     pub fn propose_transfer(env: Env, id: String, new_creator: Address) -> Result<(), Error> {
         Self::validate_resource_id(&id)?;
         let resource = Self::load(&env, &id)?;
         resource.creator.require_auth();
+        if resource.retired {
+            return Err(Error::ResourceRetired);
+        }
         // #78: no-op when proposed owner is already the current creator.
         if resource.creator == new_creator {
             return Ok(());
@@ -591,11 +600,16 @@ impl VaultRegistry {
     /// # Errors
     /// - [`Error::InvalidResourceId`] if `id` is empty or exceeds [`MAX_RESOURCE_ID_LEN`].
     /// - [`Error::NotFound`] if no resource exists with `id`.
+    /// - [`Error::ResourceRetired`] if the resource has been retired, even if a
+    ///   proposal was made before retirement.
     /// - [`Error::NoPendingTransfer`] if no proposal exists for `id`.
     /// - [`Error::NotPendingOwner`] if the caller is not the proposed new owner.
     pub fn accept_transfer(env: Env, id: String, new_creator: Address) -> Result<(), Error> {
         Self::validate_resource_id(&id)?;
         let mut resource = Self::load(&env, &id)?;
+        if resource.retired {
+            return Err(Error::ResourceRetired);
+        }
         let pending_key = DataKey::PendingOwner(id.clone());
         let pending: Address = env
             .storage()
