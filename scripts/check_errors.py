@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS = ("vault-registry", "access-lease", "subscription")
-ENUM = re.compile(r"#\[contracterror\][\s\S]*?\benum\s+Error\s*\{([^}]*)\}")
+ENUM = re.compile(r"#\[contracterror\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?enum\s+Error\s*\{([^}]*)\}")
 VARIANT = re.compile(r"^\s*(\w+)\s*=\s*(\d+)\s*,", re.MULTILINE)
 ROW = re.compile(r"^\|\s*(\d+)\s*\|\s*`(\w+)`\s*\|", re.MULTILINE)
 
@@ -21,18 +21,23 @@ VERSIONS = tuple(f"{key}_version" for key in REQUIRED_IDS)
 REQUIRED_FIELDS = REQUIRED_IDS + VERSIONS + ("network", "deployed_at")
 CONTRACT_ID = re.compile(r"^C[A-Z2-7]{55}$")
 NETWORK = re.compile(r"^(testnet|mainnet|futurenet)$")
-VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$", re.ASCII)
+TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
 def check_error_tables() -> list[str]:
     docs = (ROOT / "docs" / "CONTRACTS.md").read_text(encoding="utf-8")
     errors = []
     for slug in CONTRACTS:
-        source = (ROOT / "contracts" / slug / "src" / "lib.rs").read_text(encoding="utf-8")
+        source_path = ROOT / "contracts" / slug / "src" / "lib.rs"
+        try:
+            source = source_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            errors.append(f"{slug}: cannot read contract source {source_path.relative_to(ROOT)}: {exc.strerror or exc}")
+            continue
         enum = ENUM.search(source)
         section = re.search(rf"^## {re.escape(slug)}\s*$([\s\S]*?)(?=^## |\Z)", docs, re.MULTILINE)
-        table = re.search(r"^### Errors\s*$([\s\S]*?)(?=^### |\Z)", section.group(1), re.MULTILINE) if section else None
+        table = re.search(r"^###[ \t]+Errors[ \t]*$([\s\S]*?)(?=^#{1,6}[ \t]+\S|\Z)", section.group(1), re.MULTILINE) if section else None
         if not enum or not table:
             errors.append(f"{slug}: missing Error enum or documentation table")
             continue
