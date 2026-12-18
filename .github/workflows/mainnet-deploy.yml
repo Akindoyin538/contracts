@@ -201,6 +201,114 @@ jobs:
             echo "::notice::Required account $ACCOUNT verified"
           done
 
+      - name: Deploy + init contracts
+        run: |
+          set -euo pipefail
+          mkdir -p deployed/checkpoints
+          for PKG in vault_registry access_lease subscription; do
+            VAR=$(echo "$PKG" | tr '[:lower:]' '[:upper:]')
+            CHECKPOINT="deployed/checkpoints/${PKG}.env"
+            CONTRACT_ID=""
+            DEPLOY_STATUS=""
+            DEPLOYED_AT=""
+            if [ -f "$CHECKPOINT" ]; then
+              # shellcheck disable=SC1090
+              . "$CHECKPOINT"
+            fi
+            ID=""
+            if [ -n "${CONTRACT_ID:-}" ]; then
+              # Read back the existing deployment before reuse: the ID must
+              # still resolve on-chain, otherwise we fall through to redeploy.
+              if stellar contract info interface \
+                  --id "$CONTRACT_ID" \
+                  --network "$NETWORK" >/dev/null 2>&1; then
+                echo "::notice::Resuming ${PKG}; reusing existing ID ${CONTRACT_ID}"
+                echo "${VAR}=${CONTRACT_ID}" >> "$GITHUB_ENV"
+                ID="$CONTRACT_ID"
+                if [ "${DEPLOY_STATUS:-}" = "initialized" ]; then
+                  echo "::notice::${PKG} already initialized; skipping init"
+                else
+                  # Deployed but not initialized: resume at the init step only.
+                  # An interrupted run may have initialized on-chain before the
+                  # checkpoint was updated; read the admin back first and skip
+                  # init (which would be rejected) if it already matches.
+                  EXISTING_ADMIN=$(stellar contract invoke \
+                    --id "$ID" \
+                    --source-account "$DEPLOYER_SECRET" \
+                    --network "$NETWORK" \
+                    -- admin 2>/dev/null | tr -d '"' | tr -d '[:space:]' || true)
+                  if [ "$EXISTING_ADMIN" = "$ADMIN_PUBLIC" ]; then
+                    echo "::notice::${PKG} already initialized on-chain; recording checkpoint without re-running init"
+                  else
+                    stellar contract invoke \
+                      --id "$ID" \
+                      --source-account "$DEPLOYER_SECRET" \
+                      --network "$NETWORK" \
+                      -- init --admin "$ADMIN_PUBLIC"
+                  fi
+                  {
+                    echo "CONTRACT_ID=${ID}"
+                    echo "PACKAGE=${PKG}"
+                    echo "DEPLOY_STATUS=initialized"
+                    echo "DEPLOYED_AT=${DEPLOYED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+                    echo "INITIALIZED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                  } > "$CHECKPOINT"
+                fi
+              else
+                echo "::warning::Checkpoint ID ${CONTRACT_ID} for ${PKG} not found on-chain; redeploying"
+              fi
+            fi
+            if [ -z "$ID" ]; then
+              ID=$(stellar contract deploy \
+                --wasm "target/wasm32v1-none/release/${PKG}.wasm" \
+                --source-account "$DEPLOYER_SECRET" \
+                --network "$NETWORK")
+              echo "::notice::${PKG}=${ID}"
+              DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              {
+                echo "CONTRACT_ID=${ID}"
+                echo "PACKAGE=${PKG}"
+                echo "DEPLOY_STATUS=deployed"
+                echo "DEPLOYED_AT=${DEPLOYED_AT}"
+              } > "$CHECKPOINT"
+              stellar contract invoke \
+                --id "$ID" \
+                --source-account "$DEPLOYER_SECRET" \
+                --network "$NETWORK" \
+                -- init --admin "$ADMIN_PUBLIC"
+              {
+                echo "CONTRACT_ID=${ID}"
+                echo "PACKAGE=${PKG}"
+                echo "DEPLOY_STATUS=initialized"
+                echo "DEPLOYED_AT=${DEPLOYED_AT}"
+                echo "INITIALIZED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              } > "$CHECKPOINT"
+            fi
+            # Post-init readback: verify on-chain admin and stored version match intent.
+            # This runs for every path (fresh deploy, deployed-only resume, and
+            # already-initialized resume) before the contract is treated as verified.
+            EXPECTED_VERSION=$(cargo metadata --no-deps --format-version 1 \
+              | jq -r --arg pkg "$(echo "$PKG" | tr '_' '-')" '.packages[] | select(.name == $pkg) | .version')
+            ACTUAL_ADMIN=$(stellar contract invoke \
+              --id "$ID" \
+              --source-account "$DEPLOYER_SECRET" \
+              --network "$NETWORK" \
+              -- admin 2>/dev/null | tr -d '"' | tr -d '[:space:]')
+            ACTUAL_VERSION=$(stellar contract invoke \
+              --id "$ID" \
+              --source-account "$DEPLOYER_SECRET" \
+              --network "$NETWORK" \
+              -- get_version 2>/dev/null | tr -d '"' | tr -d '[:space:]')
+            if [ "$ACTUAL_ADMIN" != "$ADMIN_PUBLIC" ]; then
+              echo "::error::${PKG} admin mismatch: expected '$ADMIN_PUBLIC', got '$ACTUAL_ADMIN'"
+              exit 1
+            fi
+            if [ "$ACTUAL_VERSION" != "$EXPECTED_VERSION" ]; then
+              echo "::error::${PKG} version mismatch: expected '$EXPECTED_VERSION', got '$ACTUAL_VERSION'"
+              exit 1
+            fi
+            echo "::notice::${PKG} verified (admin + version)"
+          done
       - name: Deploy + init vault_registry
         run: bash scripts/mainnet-deploy-contract.sh vault_registry
 
