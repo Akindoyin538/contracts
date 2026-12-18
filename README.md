@@ -55,6 +55,7 @@ Time-limited on-chain access grants. The backend issues a `Lease` struct with a 
 | `init(admin)` | — (once) | Set admin at deploy |
 | `set_admin(new_admin)` | Admin | Rotate admin |
 | `grant_lease(resource_id, buyer, duration_ledgers)` | Admin | Issue a timed lease |
+| `grant_leases(requests)` | Admin | Issue up to `MAX_BATCH_SIZE` timed leases in one call |
 | `extend_lease(resource_id, buyer, extra_ledgers)` | Admin | Extend lease |
 | `is_valid(resource_id, buyer)` | None | Check active status |
 | `get_lease(resource_id, buyer)` | None | Full lease struct |

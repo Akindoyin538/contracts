@@ -55,7 +55,7 @@ callers — lives in [`SECURITY_AUDIT.md` § 2](../SECURITY_AUDIT.md#2-access-co
 | `vault-registry::accept_transfer` | Proposed new creator |
 | `vault-registry::cancel_transfer` | Stored creator |
 | `vault-registry::upgrade` / `migrate` | Admin |
-| `access-lease::grant_lease` / `extend_lease` / `revoke_lease` / `revoke_leases` | Admin |
+| `access-lease::grant_lease` / `grant_leases` / `extend_lease` / `revoke_lease` / `revoke_leases` | Admin |
 | `access-lease::set_admin` / `propose_admin` / `accept_admin` / `cancel_admin_proposal` | Current admin (or pending admin for `accept_admin`) |
 | `access-lease::upgrade` / `migrate` | Admin |
 | `subscription::subscribe` / `renew` | Admin |
