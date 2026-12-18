@@ -51,6 +51,7 @@ callers — lives in [`SECURITY_AUDIT.md` § 2](../SECURITY_AUDIT.md#2-access-co
 | `vault-registry::register` | `creator` |
 | `vault-registry::set_price` / `update_metadata` / `set_tags` | Stored creator |
 | `vault-registry::set_listed` / `delist` | Stored creator |
+| `vault-registry::retire_resource` | Admin |
 | `vault-registry::propose_transfer` | Stored creator |
 | `vault-registry::accept_transfer` | Proposed new creator |
 | `vault-registry::cancel_transfer` | Stored creator |
