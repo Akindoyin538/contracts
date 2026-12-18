@@ -369,8 +369,11 @@ impl VaultRegistry {
     /// version and re-bumps the TTL.
     ///
     /// # Errors
-    /// - [`Error::NotInitialised`] if `init` has not been called.
-    /// - [`Error::NotAdmin`] / auth failure if the caller is not the admin.
+    /// - [`Error::NotInitialised`] if `init` has not been called, so no admin is configured.
+    ///
+    /// A caller that is not the admin does not receive a contract [`Error`]:
+    /// the admin's authorization is enforced by `require_auth`, which aborts
+    /// the host invocation instead of returning a discriminant.
     pub fn migrate(env: Env) -> Result<(), Error> {
         Self::require_admin(&env)?;
         env.storage()
