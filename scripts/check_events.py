@@ -34,6 +34,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "CONTRACTS.md"
 CONTRACTS_DIR = ROOT / "contracts"
 
+# Crates that are shared libraries rather than deployable contracts. Their
+# public helpers must never be treated as deployed endpoints.
+NON_CONTRACT_CRATES = frozenset({"common"})
+
 
 @dataclass
 class EventSpec:
@@ -59,6 +63,72 @@ class FunctionSpec:
 
 
 # ---------------------------------------------------------------------------
+# Nesting-aware helpers
+# ---------------------------------------------------------------------------
+
+_OPENERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
+_CLOSERS = {")": "(", "]": "[", "}": "{", ">": "<"}
+
+
+def _split_top_level(text: str, sep: str = ",") -> list[str]:
+    """Split ``text`` on ``sep`` only where all bracket nesting is zero.
+
+    Tracks ``()``, ``[]``, ``{}`` and ``<>`` so commas inside nested generic
+    or tuple types (e.g. ``Vec<(String, Address)>``) are preserved.
+    """
+    parts: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for ch in text:
+        if ch in _OPENERS:
+            depth += 1
+        elif ch in _CLOSERS:
+            if depth > 0:
+                depth -= 1
+        if ch == sep and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(ch)
+    parts.append("".join(current))
+    return parts
+
+
+def _find_matching_paren(source: str, open_index: int) -> int:
+    """Return the index of the ``)`` matching ``source[open_index] == '('``.
+
+    Returns -1 when the parenthesis is never closed.
+    """
+    depth = 0
+    for idx in range(open_index, len(source)):
+        ch = source[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _find_matching_brace(source: str, open_index: int) -> int:
+    """Return the index of the ``}`` matching ``source[open_index] == '{'``.
+
+    Returns -1 when the brace is never closed.
+    """
+    depth = 0
+    for idx in range(open_index, len(source)):
+        ch = source[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+# ---------------------------------------------------------------------------
 # Source parsing: extract event specs from Rust contract sources.
 # ---------------------------------------------------------------------------
 
@@ -72,18 +142,16 @@ CONTRACT_EVENT_RE = re.compile(
 # Matches `#[topic]` markers on struct fields.
 TOPIC_ATTR_RE = re.compile(r"#\[topic\]")
 
-# Matches a struct field: `pub name: Type,`
-FIELD_RE = re.compile(r"(?:pub\s+)?(?P<name>\w+)\s*:\s*(?P<ty>[^,]+),")
+# Matches the start of a struct field: `pub name: Type`. The type itself is
+# captured by a nesting-aware scanner so commas inside generic/tuple types
+# are preserved.
+FIELD_START_RE = re.compile(r"(?:pub\s+)?(?P<name>\w+)\s*:\s*")
 
 # Matches `#[contractevent(data_format = "map")]` style attributes.
 DATA_FORMAT_RE = re.compile(r"data_format\s*=\s*\"(?P<fmt>[^\"]+)\"")
 
-# Matches exported contract entrypoints: `pub fn name(...) -> Ret {`.
-CONTRACT_FN_RE = re.compile(
-    r"pub\s+fn\s+(?P<name>\w+)\s*\((?P<params>(?:[^()]|\([^()]*\))*)\)"
-    r"\s*(?:->\s*(?P<ret>[^{]+?))?\s*\{",
-    re.DOTALL,
-)
+# Matches the start of an exported contract entrypoint: `pub fn name(`.
+CONTRACT_FN_START_RE = re.compile(r"pub\s+fn\s+(?P<name>\w+)\s*\(")
 
 # Matches a single function parameter: `name: Type`.
 PARAM_RE = re.compile(r"(?:mut\s+)?(?P<name>\w+)\s*:\s*(?P<ty>.+)", re.DOTALL)
@@ -95,6 +163,40 @@ def _normalise_type(ty: str) -> str:
 
 def _line_of(source: str, offset: int) -> int:
     return source.count("\n", 0, offset) + 1
+
+
+def _parse_struct_fields(body: str) -> list[tuple[str, str, int]]:
+    """Return [(field_name, field_type, offset)] from a struct body.
+
+    Field types are read with a nesting-aware scanner so commas inside
+    generic or tuple types are preserved.
+    """
+    fields: list[tuple[str, str, int]] = []
+    pos = 0
+    length = len(body)
+    while pos < length:
+        match = FIELD_START_RE.search(body, pos)
+        if not match:
+            break
+        name = match.group("name")
+        type_start = match.end()
+        depth = 0
+        idx = type_start
+        while idx < length:
+            ch = body[idx]
+            if ch in _OPENERS:
+                depth += 1
+            elif ch in _CLOSERS:
+                if depth > 0:
+                    depth -= 1
+            elif ch == "," and depth == 0:
+                break
+            idx += 1
+        ty = body[type_start:idx].strip()
+        if ty:
+            fields.append((name, ty, match.start()))
+        pos = idx + 1
+    return fields
 
 
 def parse_rust_events(
@@ -131,14 +233,46 @@ def parse_rust_events(
         discriminator = re.search(r'topics\s*=\s*\[\s*"([^"]+)"', header)
         if discriminator:
             spec.topics.append(f"discriminator: {discriminator.group(1)}")
+
         previous = 0
-        for field_match in FIELD_RE.finditer(body):
-            prefix = body[previous:field_match.start()]
+        for field_name, field_type, offset in _parse_struct_fields(body):
+            prefix = body[previous:offset]
             target = spec.topics if TOPIC_ATTR_RE.search(prefix) else spec.data
-            target.append(f"{field_match.group('name')}: {_normalise_type(field_match.group('ty'))}")
-            previous = field_match.end()
+            target.append(f"{field_name}: {_normalise_type(field_type)}")
+            previous = offset + 1
         events[name] = spec
     return events, duplicates
+
+
+def _iter_contract_functions(source: str):
+    """Yield (name, params_text, return_text, offset) for `pub fn` items.
+
+    The argument list is delimited by a balanced-parenthesis scan so nested
+    tuples/generics such as ``Vec<(String, Address)>`` do not truncate the
+    signature.
+    """
+    for match in CONTRACT_FN_START_RE.finditer(source):
+        name = match.group("name")
+        open_index = match.end() - 1
+        close_index = _find_matching_paren(source, open_index)
+        if close_index == -1:
+            continue
+        params_text = source[open_index + 1 : close_index]
+
+        rest = source[close_index + 1 :]
+        ret_text = ""
+        ret_match = re.match(r"\s*->\s*", rest)
+        if ret_match:
+            after_arrow = rest[ret_match.end() :]
+            brace_index = after_arrow.find("{")
+            if brace_index == -1:
+                continue
+            ret_text = after_arrow[:brace_index]
+        else:
+            brace_index = rest.find("{")
+            if brace_index == -1:
+                continue
+        yield name, params_text, ret_text, match.start()
 
 
 def parse_rust_functions(
@@ -153,9 +287,8 @@ def parse_rust_functions(
     functions: dict[str, FunctionSpec] = {}
     seen_at: dict[str, int] = {}
     duplicates: list[str] = []
-    for match in CONTRACT_FN_RE.finditer(source):
-        name = match.group("name")
-        line = _line_of(source, match.start())
+    for name, params_text, ret_text, offset in _iter_contract_functions(source):
+        line = _line_of(source, offset)
         if name in seen_at:
             duplicates.append(
                 f"duplicate function definition `{name}` at {origin}:{line} "
@@ -165,9 +298,9 @@ def parse_rust_functions(
         seen_at[name] = line
 
         spec = FunctionSpec()
-        raw_params = match.group("params").strip()
+        raw_params = params_text.strip()
         if raw_params:
-            for raw in re.split(r",(?![^()]*\))(?![^<>]*>)", raw_params):
+            for raw in _split_top_level(raw_params):
                 raw = raw.strip()
                 if not raw:
                     continue
@@ -179,10 +312,25 @@ def parse_rust_functions(
                     )
                 else:
                     spec.params.append(_normalise_type(raw))
-        ret = match.group("ret")
-        spec.returns = _normalise_type(ret) if ret else "()"
+        spec.returns = _normalise_type(ret_text) if ret_text.strip() else "()"
         functions[name] = spec
     return functions, duplicates
+
+
+def extract_contractimpl_blocks(source: str) -> list[str]:
+    """Return the bodies of every ``#[contractimpl]`` impl block in ``source``.
+
+    Uses a brace-balanced scan so nested blocks inside methods do not end the
+    impl block early.
+    """
+    blocks: list[str] = []
+    for match in re.finditer(r"#\[contractimpl[^\]]*\]\s*impl\b[^{]*\{", source):
+        open_index = match.end() - 1
+        close_index = _find_matching_brace(source, open_index)
+        if close_index == -1:
+            continue
+        blocks.append(source[open_index + 1 : close_index])
+    return blocks
 
 
 # ---------------------------------------------------------------------------
@@ -418,20 +566,28 @@ def main() -> int:
         origin = str(path.relative_to(ROOT))
         source = path.read_text(encoding="utf-8")
         events, event_dupes = parse_rust_events(source, origin)
-        # Only contractimpl blocks expose callable entrypoints. Different
-        # contracts can export the same name with different arguments.
-        blocks = re.findall(r"#\[contractimpl\]\s*impl\s+\w+\s*\{(.*?)^}", source, re.M | re.S)
-        fns, fn_dupes = parse_rust_functions("\n".join(blocks), origin)
         errors.extend(event_dupes)
+
+        crate_name = path.parents[1].name.replace("-", "_")
+        if crate_name in NON_CONTRACT_CRATES:
+            # Shared helper crate: no deployed endpoints to compare.
+            fns: dict[str, FunctionSpec] = {}
+            fn_dupes: list[str] = []
+        else:
+            # Only contractimpl blocks expose callable entrypoints. Different
+            # contracts can export the same name with different arguments.
+            blocks = extract_contractimpl_blocks(source)
+            fns, fn_dupes = parse_rust_functions("\n".join(blocks), origin)
         errors.extend(fn_dupes)
+
         for name, spec in events.items():
-            name = path.parents[1].name.replace("-", "_") + "__" + name
+            name = crate_name + "__" + name
             if name in source_events:
                 errors.append(f"event `{name}` defined in multiple files")
                 continue
             source_events[name] = spec
         for name, spec in fns.items():
-            name = path.parents[1].name.replace("-", "_") + "__" + name
+            name = crate_name + "__" + name
             if name in source_fns:
                 errors.append(f"function `{name}` defined in multiple files")
                 continue
