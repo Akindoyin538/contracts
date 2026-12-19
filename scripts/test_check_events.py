@@ -203,6 +203,109 @@ def test_functions_table_detects_changed_argument(tmp_path):
 
         pub fn transfer(env: Env, to: Address, amount: i128) {
             env.storage().instance().set(&symbol_short!("to"), &to);
+def test_generic_parameter_types_with_commas_are_preserved(tmp_path):
+    """Issue #308: commas inside nested generic types must not split arguments."""
+    rust = _write(
+        tmp_path / "lib.rs",
+        """
+        #[contractimpl]
+        impl Contract {
+            pub fn check_leases(
+                env: Env,
+                leases: soroban_sdk::Vec<(String, Address)>,
+            ) {
+            }
+
+            pub fn check_subscriptions(
+                env: Env,
+                subscriptions: soroban_sdk::Vec<(String, Address)>,
+            ) {
+            }
+        }
+        """,
+    )
+
+    functions = check_events.parse_functions(rust)
+    by_name = {fn.name: fn for fn in functions}
+
+    assert "check_leases" in by_name
+    assert "check_subscriptions" in by_name
+
+    leases_args = by_name["check_leases"].args
+    assert len(leases_args) == 2
+    assert leases_args[1].strip() == "leases: soroban_sdk::Vec<(String, Address)>"
+
+    subs_args = by_name["check_subscriptions"].args
+    assert len(subs_args) == 2
+    assert subs_args[1].strip() == "subscriptions: soroban_sdk::Vec<(String, Address)>"
+
+
+def test_tuple_types_in_argument_lists_are_parsed(tmp_path):
+    """Issue #309: a ')' closing a tuple must not terminate the signature."""
+    rust = _write(
+        tmp_path / "lib.rs",
+        """
+        #[contractimpl]
+        impl Contract {
+            pub fn check_subscriptions(
+                env: Env,
+                subscriptions: Vec<(String, Address)>,
+                limit: u32,
+            ) {
+            }
+        }
+        """,
+    )
+
+    functions = check_events.parse_functions(rust)
+    by_name = {fn.name: fn for fn in functions}
+
+    assert "check_subscriptions" in by_name
+    args = by_name["check_subscriptions"].args
+    assert len(args) == 3
+    assert args[1].strip() == "subscriptions: Vec<(String, Address)>"
+    assert args[2].strip() == "limit: u32"
+
+
+def test_non_contract_public_helpers_are_excluded(tmp_path):
+    """Issue #310: only methods exported by #[contractimpl] are compared."""
+    rust = _write(
+        tmp_path / "lib.rs",
+        """
+        #[contractimpl]
+        impl Contract {
+            pub fn check_leases(env: Env, leases: Vec<(String, Address)>) {
+            }
+        }
+
+        impl Contract {
+            pub fn helper_not_exported(env: Env, value: u32) {
+            }
+        }
+
+        pub fn free_helper(value: u32) {
+        }
+        """,
+    )
+
+    functions = check_events.parse_functions(rust)
+    names = {fn.name for fn in functions}
+
+    assert "check_leases" in names
+    assert "helper_not_exported" not in names
+    assert "free_helper" not in names
+
+
+def test_event_field_type_with_comma_is_preserved(tmp_path):
+    """Issue #311: a single data field with a comma-bearing nested type is kept whole."""
+    rust = _write(
+        tmp_path / "events.rs",
+        """
+        pub fn emit_transfer() {
+            env.events().publish(
+                (symbol_short!("transfer"),),
+                (pair: (String, Address)),
+            );
         }
         """,
     )
@@ -215,6 +318,11 @@ def test_functions_table_detects_changed_argument(tmp_path):
         | --- | --- | --- |
         | init | (address) | () |
         | transfer | (address, u64) | () |
+        tmp_path / "EVENTS.md",
+        """
+        | Topic | Payload |
+        | --- | --- |
+        | transfer | (pair: (String, Address)) |
         """,
     )
 
@@ -222,3 +330,5 @@ def test_functions_table_detects_changed_argument(tmp_path):
     assert not result.ok
     assert any("transfer" in d.message for d in result.duplicates)
     assert not any("init" in d.message for d in result.duplicates)
+    assert result.ok
+    assert result.duplicates == []
